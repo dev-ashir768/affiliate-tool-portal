@@ -24,14 +24,16 @@ import {
 } from "@/components/ui/react-select";
 
 import { Field, FieldLabel } from "@/components/ui/field";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Textarea } from "@/components/ui/textarea";
 import { CheckboxLabel } from "@/components/ui/checkbox";
 import { PageHeader } from "@/components/layout/page-header";
 import { FormGrid, SectionCard } from "@/components/layout/section-card";
-function defaultEndAt(): string {
+
+function defaultEndAt(): Date {
   const d = new Date();
   d.setDate(d.getDate() + 30);
-  return d.toISOString().slice(0, 16);
+  return d;
 }
 
 export function AutomationsPageContent() {
@@ -175,7 +177,7 @@ export function AutomationsPageContent() {
         delayMinutes: includeEmail ? delayMinutes : 0,
         inviteName: inviteName.trim() || name.trim(),
         message: inviteMessage.trim() || null,
-        endAt: new Date(endAt).toISOString(),
+        endAt: endAt.toISOString(),
         products: [...selectedProductIds].map((id) => ({
           id,
           commissionPercent: Number.isFinite(pct) ? pct : 15,
@@ -322,11 +324,15 @@ export function AutomationsPageContent() {
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="automation-end">Ends</FieldLabel>
-                    <Input
+                    <DateTimePicker
                       id="automation-end"
-                      type="datetime-local"
                       value={endAt}
-                      onChange={(e) => setEndAt(e.target.value)}
+                      onChange={(d) => {
+                        if (d) setEndAt(d);
+                      }}
+                      minDate={new Date()}
+                      placeholder="Pick date & time"
+                      aria-label="Ends"
                     />
                   </Field>
                   <Field>

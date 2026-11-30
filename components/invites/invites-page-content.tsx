@@ -20,14 +20,16 @@ import {
 } from "@/components/ui/react-select";
 
 import { Field, FieldLabel } from "@/components/ui/field";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Textarea } from "@/components/ui/textarea";
 import { CheckboxLabel } from "@/components/ui/checkbox";
 import { PageHeader } from "@/components/layout/page-header";
 import { FormGrid, SectionCard } from "@/components/layout/section-card";
-function defaultEndAt(): string {
+
+function defaultEndAt(): Date {
   const d = new Date();
   d.setDate(d.getDate() + 30);
-  return d.toISOString().slice(0, 16);
+  return d;
 }
 
 export function InvitesPageContent() {
@@ -157,7 +159,7 @@ export function InvitesPageContent() {
         campaignId: campaignId || null,
         name: name.trim(),
         message: message.trim() || null,
-        endAt: new Date(endAt).toISOString(),
+        endAt: endAt.toISOString(),
         sellerContactEmail: sellerEmail.trim() || null,
         hasFreeSample,
         sampleApprovalExempt: hasFreeSample,
@@ -259,11 +261,15 @@ export function InvitesPageContent() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="invite-end">Ends</FieldLabel>
-                <Input
+                <DateTimePicker
                   id="invite-end"
-                  type="datetime-local"
                   value={endAt}
-                  onChange={(e) => setEndAt(e.target.value)}
+                  onChange={(d) => {
+                    if (d) setEndAt(d);
+                  }}
+                  minDate={new Date()}
+                  placeholder="Pick date & time"
+                  aria-label="Ends"
                 />
               </Field>
               <Field>

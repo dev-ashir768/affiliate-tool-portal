@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/layout/page-header";
 import { FormGrid, SectionCard } from "@/components/layout/section-card";
@@ -34,10 +35,10 @@ const STATUS_OPTIONS: SelectOption[] = STATUSES.map((s) => ({
   label: s,
 }));
 
-function defaultEndAt(): string {
+function defaultEndAt(): Date {
   const d = new Date();
   d.setDate(d.getDate() + 30);
-  return d.toISOString().slice(0, 16);
+  return d;
 }
 
 export function CampaignsPageContent() {
@@ -158,7 +159,7 @@ export function CampaignsPageContent() {
             inviteName.trim() ||
             campaignOptions.find((c) => c.value === runCampaignId)?.label ||
             "Multi-shop invite",
-          endAt: new Date(endAt).toISOString(),
+          endAt: endAt.toISOString(),
           hasFreeSample,
           sampleApprovalExempt: hasFreeSample,
           products: [{ id: productId, commissionPercent: pct }],
@@ -300,11 +301,15 @@ export function CampaignsPageContent() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="run-end-at">Invite ends</FieldLabel>
-                <Input
+                <DateTimePicker
                   id="run-end-at"
-                  type="datetime-local"
                   value={endAt}
-                  onChange={(e) => setEndAt(e.target.value)}
+                  onChange={(d) => {
+                    if (d) setEndAt(d);
+                  }}
+                  minDate={new Date()}
+                  placeholder="Pick date & time"
+                  aria-label="Invite ends"
                 />
               </Field>
               <Field>

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CheckboxLabel } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/page-header";
 import { FormGrid, SectionCard } from "@/components/layout/section-card";
@@ -42,10 +43,10 @@ import {
 
 type OutreachMode = "email" | "invite" | "both";
 
-function defaultEndAt(): string {
+function defaultEndAt(): Date {
   const d = new Date();
   d.setDate(d.getDate() + 30);
-  return d.toISOString().slice(0, 16);
+  return d;
 }
 
 const MODE_OPTIONS: Array<{ id: OutreachMode; label: string; hint: string }> = [
@@ -303,7 +304,7 @@ export function OutreachPageContent() {
           campaignId: campaignId || null,
           name: inviteName.trim() || runName.trim(),
           message: inviteMessage.trim() || null,
-          endAt: new Date(endAt).toISOString(),
+          endAt: endAt.toISOString(),
           hasFreeSample,
           sampleApprovalExempt: hasFreeSample,
           products: [...selectedProductIds].map((id) => ({
@@ -337,7 +338,7 @@ export function OutreachPageContent() {
           delayMinutes,
           inviteName: inviteName.trim() || runName.trim(),
           message: inviteMessage.trim() || null,
-          endAt: new Date(endAt).toISOString(),
+          endAt: endAt.toISOString(),
           hasFreeSample,
           sampleApprovalExempt: hasFreeSample,
           onlyIfNoResponse,
@@ -740,10 +741,14 @@ export function OutreachPageContent() {
               </Field>
               <Field>
                 <FieldLabel>Ends at</FieldLabel>
-                <Input
-                  type="datetime-local"
+                <DateTimePicker
                   value={endAt}
-                  onChange={(e) => setEndAt(e.target.value)}
+                  onChange={(d) => {
+                    if (d) setEndAt(d);
+                  }}
+                  minDate={new Date()}
+                  placeholder="Pick date & time"
+                  aria-label="Ends at"
                 />
               </Field>
               {mode === "both" ? (
