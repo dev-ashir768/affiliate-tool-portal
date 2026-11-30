@@ -165,8 +165,8 @@ export function HomeOverview() {
         ? cents(analyticsQuery.data?.gmv?.shop.gmvCents ?? funnel.gmvCents)
         : "—",
       hint: `${funnel?.orders ?? 0} attributed orders`,
-      href: "/home",
-      cta: "View charts",
+      href: "/orders",
+      cta: "Open orders",
       sparkline: gmvSeries(charts?.gmvByDay),
     },
     {
@@ -185,7 +185,7 @@ export function HomeOverview() {
       hint: "Approved / fulfilling / fulfilled",
       href: "/samples",
       cta: "Open samples",
-      sparkline: seriesCounts(charts?.samplesByDay),
+      sparkline: seriesCounts(charts?.samplesApprovedByDay),
     },
     {
       label: "Creators with posts",
@@ -277,9 +277,21 @@ export function HomeOverview() {
 
       {analyticsQuery.isLoading ? (
         <Skeleton className="h-72 w-full" />
+      ) : analyticsQuery.isError ? (
+        <p className="text-sm text-destructive" role="alert">
+          {analyticsQuery.error instanceof Error
+            ? analyticsQuery.error.message
+            : "Failed to load dashboard analytics"}
+        </p>
       ) : analyticsQuery.data ? (
-        <HomeAnalyticsCharts data={analyticsQuery.data} />
-      ) : null}
+        <div id="analytics-charts">
+          <HomeAnalyticsCharts data={analyticsQuery.data} />
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          No analytics for this filter yet.
+        </p>
+      )}
     </div>
   );
 }

@@ -172,5 +172,6 @@ export type AnalyticsOverview = {
     dmsByDay?: Array<{ date: string; count: number }>;
     invitesByDay?: Array<{ date: string; count: number }>;
     samplesByDay?: Array<{ date: string; count: number }>;
+    samplesApprovedByDay?: Array<{ date: string; count: number }>;
   };
 };

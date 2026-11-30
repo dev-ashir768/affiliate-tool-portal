@@ -27,6 +27,7 @@ import {
 import {
   useBulkSendOutreach,
   useCampaigns,
+  useCreateCampaign,
   useCreateOutreachTemplate,
   useCreatorLists,
   useCreators,
@@ -79,6 +80,7 @@ export function OutreachPageContent() {
   const runsQuery = useAutomationRuns();
   const createTemplate = useCreateOutreachTemplate();
   const patchTemplate = usePatchOutreachTemplate();
+  const createCampaign = useCreateCampaign();
   const bulkSend = useBulkSendOutreach();
   const createInvite = useCreateAffiliateInvite();
   const createRun = useCreateAutomationRun();
@@ -101,6 +103,7 @@ export function OutreachPageContent() {
   const [mode, setMode] = useState<OutreachMode>("both");
   const [runName, setRunName] = useState("Outreach run");
   const [campaignId, setCampaignId] = useState("");
+  const [newCampaignName, setNewCampaignName] = useState("");
   const [listId, setListId] = useState(listIdFromUrl);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => {
     const ids = creatorIdsFromUrl
@@ -476,15 +479,56 @@ export function OutreachPageContent() {
             </Field>
             <Field>
               <FieldLabel>Campaign (optional)</FieldLabel>
-              <AppReactSelect
-                options={campaignOptions}
-                value={stringSelectValue(campaignOptions, campaignId)}
-                onChange={(opt) =>
-                  setCampaignId(opt?.value ? String(opt.value) : "")
-                }
-                isSearchable
-                aria-label="Campaign"
-              />
+              <div className="flex flex-col gap-2">
+                <AppReactSelect
+                  options={campaignOptions}
+                  value={stringSelectValue(campaignOptions, campaignId)}
+                  onChange={(opt) =>
+                    setCampaignId(opt?.value ? String(opt.value) : "")
+                  }
+                  isSearchable
+                  aria-label="Campaign"
+                />
+                <div className="flex gap-2">
+                  <Input
+                    value={newCampaignName}
+                    onChange={(e) => setNewCampaignName(e.target.value)}
+                    placeholder="New campaign name"
+                    aria-label="New campaign name"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      createCampaign.isPending || !newCampaignName.trim()
+                    }
+                    onClick={() => {
+                      const name = newCampaignName.trim();
+                      if (!name) return;
+                      void (async () => {
+                        try {
+                          const created = await createCampaign.mutateAsync({
+                            name,
+                            brief: null,
+                          });
+                          setCampaignId(created.id);
+                          setNewCampaignName("");
+                          toast.success("Campaign created");
+                        } catch (err) {
+                          toast.error(
+                            err instanceof Error
+                              ? err.message
+                              : "Failed to create campaign",
+                          );
+                        }
+                      })();
+                    }}
+                  >
+                    {createCampaign.isPending ? "Creating…" : "Create"}
+                  </Button>
+                </div>
+              </div>
             </Field>
             <Field>
               <FieldLabel>Creator list</FieldLabel>
@@ -512,12 +556,23 @@ export function OutreachPageContent() {
                   <label className="inline-flex">
                     <input
                       type="file"
-                      accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      accept=".csv,text/csv,text/plain"
                       className="sr-only"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         e.target.value = "";
                         if (!file) return;
+                        const lower = file.name.toLowerCase();
+                        if (
+                          lower.endsWith(".xlsx") ||
+                          lower.endsWith(".xls") ||
+                          file.type.includes("spreadsheet")
+                        ) {
+                          toast.error(
+                            "Excel (.xlsx) isn’t supported — export CSV or paste handles",
+                          );
+                          return;
+                        }
                         void (async () => {
                           try {
                             const text = await file.text();

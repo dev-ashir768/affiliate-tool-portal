@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -292,6 +293,20 @@ export function MessagesPageContent() {
           </Button>
         }
       />
+
+      {oauthShops.length === 0 ? (
+        <SectionCard
+          title="Connect a shop first"
+          description="Creator Messages needs a TikTok Shop with OAuth completed."
+        >
+          <Link
+            href="/shops"
+            className={buttonVariants({ variant: "default", size: "lg" })}
+          >
+            Go to Shops
+          </Link>
+        </SectionCard>
+      ) : null}
 
       <SectionCard>
         <form
