@@ -13,7 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import {
   Select,
   SelectContent,
@@ -35,7 +35,7 @@ export function GrantAccessDialog({ organizationId }: { organizationId: string }
   const plansQuery = usePlatformPlans();
   const [open, setOpen] = useState(false);
   const [planCode, setPlanCode] = useState("");
-  const [periodEndLocal, setPeriodEndLocal] = useState("");
+  const [periodEnd, setPeriodEnd] = useState<Date | undefined>(undefined);
   const [note, setNote] = useState("");
 
   const grantablePlans = useMemo(() => {
@@ -45,7 +45,7 @@ export function GrantAccessDialog({ organizationId }: { organizationId: string }
 
   function resetForm() {
     setPlanCode("");
-    setPeriodEndLocal("");
+    setPeriodEnd(undefined);
     setNote("");
   }
 
@@ -59,18 +59,21 @@ export function GrantAccessDialog({ organizationId }: { organizationId: string }
       toast.error("Select a plan");
       return;
     }
-    if (!periodEndLocal.trim()) {
+    if (!periodEnd) {
       toast.error("Set when access ends");
+      return;
+    }
+    if (periodEnd.getTime() <= Date.now()) {
+      toast.error("Access end must be in the future");
       return;
     }
     const trimmedNote = note.trim();
     try {
-      const currentPeriodEnd = new Date(periodEndLocal).toISOString();
       await grant.mutateAsync({
         id: organizationId,
         body: {
           planCode,
-          currentPeriodEnd,
+          currentPeriodEnd: periodEnd.toISOString(),
           ...(trimmedNote ? { note: trimmedNote } : {}),
         },
       });
@@ -129,12 +132,14 @@ export function GrantAccessDialog({ organizationId }: { organizationId: string }
             >
               Access ends
             </label>
-            <Input
+            <DateTimePicker
               id="grant-period-end"
-              type="datetime-local"
-              value={periodEndLocal}
-              onChange={(e) => setPeriodEndLocal(e.target.value)}
-              required
+              value={periodEnd}
+              onChange={setPeriodEnd}
+              minDate={new Date()}
+              placeholder="Pick date & time"
+              aria-label="Access ends"
+              disabled={grant.isPending}
             />
           </div>
           <div className="space-y-1.5">
@@ -165,7 +170,7 @@ export function GrantAccessDialog({ organizationId }: { organizationId: string }
           </Button>
           <Button
             type="button"
-            disabled={grant.isPending || !planCode || !periodEndLocal.trim()}
+            disabled={grant.isPending || !planCode || !periodEnd}
             onClick={() => void onSubmit()}
           >
             {grant.isPending ? "Granting…" : "Grant access"}
