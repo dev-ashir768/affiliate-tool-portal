@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "nextjs-toploader/app";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,31 +16,20 @@ import {
 
 const BILLING_SUCCESS_TOAST_ID = "billing-payment-success";
 
+/** Survives Strict Mode remount + router.refresh() in the same JS session. */
+let billingSuccessHandledInSession = false;
+
 export default function BillingSuccessPage() {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const syncStarted = useRef(false);
 
   useEffect(() => {
-    // Once per browser tab visit — Strict Mode + router.refresh() remount this page.
-    let shouldToast = true;
-    try {
-      if (sessionStorage.getItem("billing:success:toasted") === "1") {
-        shouldToast = false;
-      } else {
-        sessionStorage.setItem("billing:success:toasted", "1");
-      }
-    } catch {
-      /* private mode / blocked storage */
-    }
-    if (shouldToast) {
-      toast.success("Payment successful — unlocking your workspace", {
-        id: BILLING_SUCCESS_TOAST_ID,
-      });
-    }
+    if (billingSuccessHandledInSession) return;
+    billingSuccessHandledInSession = true;
 
-    if (syncStarted.current) return;
-    syncStarted.current = true;
+    toast.success("Payment successful — unlocking your workspace", {
+      id: BILLING_SUCCESS_TOAST_ID,
+    });
 
     let cancelled = false;
 
