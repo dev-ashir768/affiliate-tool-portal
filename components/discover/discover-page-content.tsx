@@ -151,10 +151,6 @@ export function DiscoverPageContent() {
   const [minFollowersFilter, setMinFollowersFilter] = useState("");
   const [maxFollowersFilter, setMaxFollowersFilter] = useState("");
   const [minAvgViews, setMinAvgViews] = useState("");
-  const [minVideoPosts, setMinVideoPosts] = useState("");
-  const [gmvWindowDays, setGmvWindowDays] = useState<"" | "30" | "60" | "90">(
-    "",
-  );
   const [gmvRange, setGmvRange] = useState("");
   const [unitsSoldRange, setUnitsSoldRange] = useState("");
   const [sortBy, setSortBy] = useState<"followers" | "units" | "updated" | "gmv">(
@@ -238,8 +234,6 @@ export function DiscoverPageContent() {
     minFollowersFilter,
     maxFollowersFilter,
     minAvgViews,
-    minVideoPosts,
-    gmvWindowDays,
     gmvRange,
     unitsSoldRange,
     hasEmail,
@@ -263,11 +257,6 @@ export function DiscoverPageContent() {
     minAvgViews: minAvgViews
       ? Math.min(100_000, Math.max(0, Number(minAvgViews)))
       : undefined,
-    minVideoPosts: minVideoPosts ? Number(minVideoPosts) : undefined,
-    gmvWindowDays:
-      gmvWindowDays === "30" || gmvWindowDays === "60" || gmvWindowDays === "90"
-        ? Number(gmvWindowDays) as 30 | 60 | 90
-        : undefined,
     gmvRange: gmvRange || undefined,
     unitsSoldRange: unitsSoldRange || undefined,
     hasEmail: hasEmail === "" ? undefined : hasEmail === "true",
@@ -379,8 +368,6 @@ export function DiscoverPageContent() {
       minFollowersFilter ||
       maxFollowersFilter ||
       minAvgViews ||
-      minVideoPosts ||
-      gmvWindowDays ||
       gmvRange ||
       unitsSoldRange ||
       hasEmail ||
@@ -1110,7 +1097,7 @@ export function DiscoverPageContent() {
           </Field>
           <Field>
             <FieldLabel htmlFor="discover-min-avg-views">
-              Min avg views (index)
+              Min avg video views
             </FieldLabel>
             <Input
               id="discover-min-avg-views"
@@ -1118,46 +1105,6 @@ export function DiscoverPageContent() {
               placeholder="0–100000"
               value={minAvgViews}
               onChange={(e) => setMinAvgViews(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="discover-min-posts">
-              Min video posts (index)
-            </FieldLabel>
-            <Input
-              id="discover-min-posts"
-              inputMode="numeric"
-              placeholder="Any"
-              value={minVideoPosts}
-              onChange={(e) => setMinVideoPosts(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel>Metrics freshness</FieldLabel>
-            <AppReactSelect
-              options={[
-                { value: "", label: "Any sync age" },
-                { value: "30", label: "Synced in last 30 days" },
-                { value: "60", label: "Synced in last 60 days" },
-                { value: "90", label: "Synced in last 90 days" },
-              ]}
-              value={stringSelectValue(
-                [
-                  { value: "", label: "Any sync age" },
-                  { value: "30", label: "Synced in last 30 days" },
-                  { value: "60", label: "Synced in last 60 days" },
-                  { value: "90", label: "Synced in last 90 days" },
-                ],
-                gmvWindowDays,
-              )}
-              onChange={(opt) => {
-                const v = opt?.value ? String(opt.value) : "";
-                setGmvWindowDays(
-                  v === "30" || v === "60" || v === "90" ? v : "",
-                );
-              }}
-              isSearchable={false}
-              aria-label="Metrics freshness"
             />
           </Field>
           <Field>

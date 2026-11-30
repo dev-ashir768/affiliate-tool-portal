@@ -41,8 +41,6 @@ export function useDiscoverySearch(params: {
   maxFollowers?: number;
   minUnitsSold?: number;
   minAvgViews?: number;
-  minVideoPosts?: number;
-  gmvWindowDays?: 30 | 60 | 90;
   gmvRange?: string;
   unitsSoldRange?: string;
   gmvRangeContains?: string;
