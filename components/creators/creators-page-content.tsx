@@ -46,7 +46,12 @@ const STAGE_OPTIONS: SelectOption[] = STAGES.map((s) => ({
   label: s,
 }));
 
-export function CreatorsPageContent() {
+export function CreatorsPageContent({
+  embedded = false,
+}: {
+  /** When true, hide the standalone page header (used inside Creator Search tabs). */
+  embedded?: boolean;
+} = {}) {
   const creatorsQuery = useCreators();
   const listsQuery = useCreatorLists();
   const create = useCreateCreator();
@@ -194,7 +199,7 @@ export function CreatorsPageContent() {
   if (creatorsQuery.isLoading) {
     return (
       <div className="flex flex-col gap-6">
-        <Skeleton className="h-14 w-full max-w-md" />
+        {!embedded ? <Skeleton className="h-14 w-full max-w-md" /> : null}
         <div className="grid gap-6 lg:grid-cols-2">
           <Skeleton className="h-40 w-full" />
           <Skeleton className="h-40 w-full" />
@@ -204,45 +209,53 @@ export function CreatorsPageContent() {
     );
   }
 
+  const metricsActions =
+    shopOptions.length > 0 ? (
+      <>
+        <AppReactSelect
+          className="w-52"
+          options={shopOptions}
+          value={stringSelectValue(shopOptions, selectedShopId)}
+          onChange={(opt) => setShopId(opt?.value ? String(opt.value) : "")}
+          placeholder="Shop"
+          isSearchable
+          aria-label="Shop for metrics refresh"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={refreshMetrics.isPending}
+          onClick={() => void onRefreshMetrics()}
+        >
+          {refreshMetrics.isPending ? "Queuing…" : "Refresh metrics"}
+        </Button>
+      </>
+    ) : (
+      <Link
+        href="/shops"
+        className={buttonVariants({ variant: "outline", size: "lg" })}
+      >
+        Connect shop to refresh
+      </Link>
+    );
+
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Creators"
-        description="CRM for TikTok Shop creators. Followers / GMV refresh from TikTok when you re-sync discovery or run Refresh metrics."
-        actions={
-          shopOptions.length > 0 ? (
-            <>
-              <AppReactSelect
-                className="w-52"
-                options={shopOptions}
-                value={stringSelectValue(shopOptions, selectedShopId)}
-                onChange={(opt) =>
-                  setShopId(opt?.value ? String(opt.value) : "")
-                }
-                placeholder="Shop"
-                isSearchable
-                aria-label="Shop for metrics refresh"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                disabled={refreshMetrics.isPending}
-                onClick={() => void onRefreshMetrics()}
-              >
-                {refreshMetrics.isPending ? "Queuing…" : "Refresh metrics"}
-              </Button>
-            </>
-          ) : (
-            <Link
-              href="/shops"
-              className={buttonVariants({ variant: "outline", size: "lg" })}
-            >
-              Connect shop to refresh
-            </Link>
-          )
-        }
-      />
+      {!embedded ? (
+        <PageHeader
+          title="Creators"
+          description="CRM for TikTok Shop creators. Followers / GMV refresh from TikTok when you re-sync discovery or run Refresh metrics."
+          actions={metricsActions}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            Manage saved creators, stages, and outreach lists.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">{metricsActions}</div>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard

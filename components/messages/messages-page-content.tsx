@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { useActiveShop } from "@/hooks/use-active-shop";
 import { useCreators } from "@/hooks/use-creators";
-import { useShops } from "@/hooks/use-shops";
+import { useInviteProducts } from "@/hooks/use-invites";
 import {
   useConversationMessages,
   useConversations,
@@ -22,27 +23,111 @@ import {
   type SelectOption,
 } from "@/components/ui/react-select";
 import { cn } from "cn";
+import type { CreatorImMessage } from "@/types/messages";
 
 import { Field, FieldLabel } from "@/components/ui/field";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionCard } from "@/components/layout/section-card";
+
+function parseImageUrl(msg: CreatorImMessage): string | null {
+  if (msg.msgType !== "IMAGE" || !msg.contentRaw) return null;
+  try {
+    const parsed = JSON.parse(msg.contentRaw) as Record<string, unknown>;
+    if (typeof parsed.url === "string") return parsed.url;
+    if (typeof parsed.image_url === "string") return parsed.image_url;
+  } catch {
+    /* ignore */
+  }
+  const fromText = msg.contentText?.match(/https?:\/\/\S+/);
+  return fromText?.[0] ?? null;
+}
+
+function MessageBubble({ msg }: { msg: CreatorImMessage }) {
+  const imageUrl = parseImageUrl(msg);
+  const isProduct = msg.msgType === "PRODUCT_CARD";
+  const isInvite =
+    msg.msgType === "TARGET_COLLABORATION_CARD" ||
+    msg.msgType === "TARGET_INVITATION_CARD";
+
+  return (
+    <div
+      className={cn(
+        "max-w-[85%] rounded-xl px-3 py-2 text-sm",
+        msg.direction === "OUTBOUND"
+          ? "ml-auto bg-primary text-primary-foreground"
+          : msg.direction === "SYSTEM"
+            ? "mx-auto bg-muted text-muted-foreground"
+            : "bg-card ring-1 ring-foreground/10",
+      )}
+    >
+      {isProduct || isInvite ? (
+        <div className="space-y-1">
+          <Badge
+            variant={msg.direction === "OUTBOUND" ? "secondary" : "outline"}
+            className="text-[10px]"
+          >
+            {isProduct ? "Product card" : "Invite card"}
+          </Badge>
+          <p className="whitespace-pre-wrap">
+            {msg.contentText || msg.msgType}
+          </p>
+        </div>
+      ) : imageUrl ? (
+        <div className="space-y-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={imageUrl}
+            alt=""
+            className="max-h-48 max-w-full rounded-lg object-contain"
+          />
+          {msg.contentText && !msg.contentText.startsWith("Image:") ? (
+            <p className="whitespace-pre-wrap">{msg.contentText}</p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="whitespace-pre-wrap">{msg.contentText || msg.msgType}</p>
+      )}
+      <p
+        className={cn(
+          "mt-1 text-[10px] opacity-70",
+          msg.status === "FAILED" && "text-destructive opacity-100",
+        )}
+      >
+        {msg.direction} · {msg.msgType} · {msg.status}
+        {msg.sentAt ? ` · ${new Date(msg.sentAt).toLocaleString()}` : ""}
+        {msg.lastError ? ` · ${msg.lastError}` : ""}
+      </p>
+    </div>
+  );
+}
+
 export function MessagesPageContent() {
-  const shopsQuery = useShops();
+  const {
+    shops,
+    activeShopId: globalShopId,
+    setActiveShop,
+    isLoading: shopsLoading,
+  } = useActiveShop();
   const creatorsQuery = useCreators();
   const oauthShops = useMemo(
-    () =>
-      (shopsQuery.data?.shops ?? []).filter((s) => Boolean(s.oauthConnected)),
-    [shopsQuery.data?.shops],
+    () => shops.filter((s) => Boolean(s.oauthConnected)),
+    [shops],
   );
 
-  const [shopId, setShopId] = useState("");
-  const activeShopId = shopId || oauthShops[0]?.id || null;
+  const activeShopId = useMemo(() => {
+    if (globalShopId && oauthShops.some((s) => s.id === globalShopId)) {
+      return globalShopId;
+    }
+    return oauthShops[0]?.id ?? null;
+  }, [globalShopId, oauthShops]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creatorId, setCreatorId] = useState("");
   const [draft, setDraft] = useState("");
+  const [productId, setProductId] = useState("");
 
   const conversationsQuery = useConversations(activeShopId);
   const threadQuery = useConversationMessages(selectedId);
+  const productsQuery = useInviteProducts(activeShopId);
   const openConversation = useOpenConversation();
   const sendMessage = useSendImMessage(selectedId);
   const markRead = useMarkConversationsRead();
@@ -73,6 +158,15 @@ export function MessagesPageContent() {
     [creatorsWithOpenId],
   );
 
+  const productOptions: SelectOption[] = useMemo(
+    () =>
+      (productsQuery.data?.products ?? []).map((p) => ({
+        value: p.id,
+        label: p.title || p.id,
+      })),
+    [productsQuery.data?.products],
+  );
+
   const conversations = conversationsQuery.data?.conversations ?? [];
   const messages = threadQuery.data?.messages ?? [];
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
@@ -94,10 +188,18 @@ export function MessagesPageContent() {
 
   async function onSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.trim() || !selectedId) return;
+    if (!selectedId) return;
+    if (!draft.trim() && !productId) {
+      toast.error("Type a message or pick a product card");
+      return;
+    }
     try {
-      await sendMessage.mutateAsync(draft.trim());
+      await sendMessage.mutateAsync({
+        text: draft.trim() || undefined,
+        productId: productId || undefined,
+      });
       setDraft("");
+      setProductId("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Send failed");
     }
@@ -119,7 +221,7 @@ export function MessagesPageContent() {
     }
   }
 
-  if (shopsQuery.isLoading) {
+  if (shopsLoading) {
     return (
       <div className="flex flex-col gap-6">
         <Skeleton className="h-14 w-full max-w-md" />
@@ -132,7 +234,7 @@ export function MessagesPageContent() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Messages"
+        title="Creator Messages"
         description="TikTok Shop affiliate IM with creators (OpenAPI conversations). Requires IM scopes and shop OAuth."
         actions={
           <Button
@@ -158,7 +260,8 @@ export function MessagesPageContent() {
               options={shopOptions}
               value={stringSelectValue(shopOptions, activeShopId ?? "")}
               onChange={(opt) => {
-                setShopId(opt?.value ? String(opt.value) : "");
+                const next = opt?.value ? String(opt.value) : "";
+                if (next) setActiveShop(next);
                 setSelectedId(null);
               }}
               placeholder={
@@ -275,55 +378,51 @@ export function MessagesPageContent() {
                     No messages yet.
                   </p>
                 ) : (
-                  messages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={cn(
-                        "max-w-[85%] rounded-xl px-3 py-2 text-sm",
-                        m.direction === "OUTBOUND"
-                          ? "ml-auto bg-primary text-primary-foreground"
-                          : m.direction === "SYSTEM"
-                            ? "mx-auto bg-muted text-muted-foreground"
-                            : "bg-card ring-1 ring-foreground/10",
-                      )}
-                    >
-                      <p className="whitespace-pre-wrap">
-                        {m.contentText || m.msgType}
-                      </p>
-                      <p
-                        className={cn(
-                          "mt-1 text-[10px] opacity-70",
-                          m.status === "FAILED" &&
-                            "text-destructive opacity-100",
-                        )}
-                      >
-                        {m.direction} · {m.status}
-                        {m.sentAt
-                          ? ` · ${new Date(m.sentAt).toLocaleString()}`
-                          : ""}
-                        {m.lastError ? ` · ${m.lastError}` : ""}
-                      </p>
-                    </div>
-                  ))
+                  messages.map((m) => <MessageBubble key={m.id} msg={m} />)
                 )}
               </div>
               <form
                 onSubmit={(e) => void onSend(e)}
-                className="flex gap-2 border-t p-3"
+                className="space-y-2 border-t p-3"
               >
-                <Input
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Type a message…"
-                  disabled={sendMessage.isPending}
+                <AppReactSelect
+                  options={[{ value: "", label: "No product card" }, ...productOptions]}
+                  value={stringSelectValue(
+                    [{ value: "", label: "No product card" }, ...productOptions],
+                    productId,
+                  )}
+                  onChange={(opt) =>
+                    setProductId(opt?.value ? String(opt.value) : "")
+                  }
+                  placeholder="Attach product card (optional)"
+                  isClearable
+                  isSearchable
+                  isDisabled={
+                    sendMessage.isPending || productOptions.length === 0
+                  }
+                  aria-label="Product card"
                 />
-                <Button
-                  type="submit"
-                  size="lg"
-                  disabled={!draft.trim() || sendMessage.isPending}
-                >
-                  {sendMessage.isPending ? "Sending…" : "Send"}
-                </Button>
+                <div className="flex gap-2">
+                  <Input
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder="Type a message…"
+                    disabled={sendMessage.isPending}
+                  />
+                  <Button
+                    type="submit"
+                    size="lg"
+                    disabled={
+                      (!draft.trim() && !productId) || sendMessage.isPending
+                    }
+                  >
+                    {sendMessage.isPending ? "Sending…" : "Send"}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Text, images (inbound), and product cards. No Target Collab
+                  buttons or quick-reply bars in chat.
+                </p>
               </form>
             </>
           )}

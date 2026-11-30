@@ -108,8 +108,20 @@ export function useSyncAffiliateOrders() {
   });
 }
 
-export function useAnalyticsOverview(params: { from?: string; to?: string } = {}) {
-  const rangeKey = { from: params.from ?? "", to: params.to ?? "" };
+export function useAnalyticsOverview(
+  params: {
+    from?: string;
+    to?: string;
+    shopId?: string;
+    campaignId?: string;
+  } = {},
+) {
+  const rangeKey = {
+    from: params.from ?? "",
+    to: params.to ?? "",
+    shopId: params.shopId ?? "",
+    campaignId: params.campaignId ?? "",
+  };
   return useQuery({
     queryKey: ["analytics", "overview", rangeKey],
     queryFn: ({ signal }) => fetchAnalyticsOverview(params, signal),

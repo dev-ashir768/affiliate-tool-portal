@@ -20,7 +20,8 @@ export async function createAutomationRun(body: {
   name: string;
   campaignId?: string | null;
   shopId?: string | null;
-  creatorIds: string[];
+  creatorIds?: string[];
+  listId?: string;
   steps: Array<
     | {
         kind: "EMAIL";

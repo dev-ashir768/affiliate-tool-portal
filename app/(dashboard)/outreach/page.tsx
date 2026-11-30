@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { OutreachPageContent } from "@/components/outreach/outreach-page-content";
+import { Skeleton } from "@/components/ui/skeleton";
 import { pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata({
@@ -8,5 +10,16 @@ export const metadata = pageMetadata({
 });
 
 export default function OutreachPage() {
-  return <OutreachPageContent />;
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-col gap-6">
+          <Skeleton className="h-14 w-full max-w-md" />
+          <Skeleton className="h-80 w-full" />
+        </div>
+      }
+    >
+      <OutreachPageContent />
+    </Suspense>
+  );
 }

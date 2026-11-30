@@ -2,17 +2,20 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type {
   OnChangeFn,
   PaginationState,
   SortingState,
 } from "@tanstack/react-table";
+import { cn } from "cn";
 import { DataTable } from "@/components/data-table";
+import { CreatorsPageContent } from "@/components/creators/creators-page-content";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DateRangePicker,
-  rangeFromMonthToDate,
+  rangeFromDays,
   type DateRangeValue,
 } from "@/components/ui/date-range-picker";
 import { Input } from "@/components/ui/input";
@@ -29,6 +32,11 @@ import {
   useSaveDiscoveryToCrm,
   useSyncOrgDiscoveryTikTok,
 } from "@/hooks/use-commerce";
+import {
+  useBulkAddCreatorsToList,
+  useCreateCreatorList,
+  useCreatorLists,
+} from "@/hooks/use-creators";
 import { createDiscoverColumns } from "./discover-columns";
 import { DiscoverJobDetailSheet } from "./discover-job-detail-sheet";
 import { DiscoverJobStatusBanner } from "./discover-job-status-banner";
@@ -41,6 +49,8 @@ import {
   TIKTOK_UNITS_SOLD_RANGE_OPTIONS,
 } from "@/lib/tiktok-marketplace-filters";
 import type { DiscoveryProfile } from "@/types/commerce";
+
+type CreatorSearchTab = "search" | "lists";
 
 const TRACKED_JOBS_KEY = "discover:trackedJobIds";
 /** Legacy single-id key — migrated into the list on first read. */
@@ -121,10 +131,26 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 }
 
 export function DiscoverPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const activeTab: CreatorSearchTab =
+    tabParam === "lists" ? "lists" : "search";
+
+  function setTab(next: CreatorSearchTab) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "search") params.delete("tab");
+    else params.set("tab", next);
+    const qs = params.toString();
+    router.replace(qs ? `/discover?${qs}` : "/discover");
+  }
+
   const [region, setRegion] = useState("");
   const [search, setSearch] = useState("");
+  const [nicheFilter, setNicheFilter] = useState("");
   const [minFollowersFilter, setMinFollowersFilter] = useState("");
   const [maxFollowersFilter, setMaxFollowersFilter] = useState("");
+  const [minAvgViews, setMinAvgViews] = useState("");
   const [gmvRange, setGmvRange] = useState("");
   const [unitsSoldRange, setUnitsSoldRange] = useState("");
   const [sortBy, setSortBy] = useState<"followers" | "units" | "updated" | "gmv">(
@@ -133,7 +159,7 @@ export function DiscoverPageContent() {
   const [hasEmail, setHasEmail] = useState<"" | "true" | "false">("");
   const [savedToCrm, setSavedToCrm] = useState<"" | "true" | "false">("");
   const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
-    rangeFromMonthToDate(),
+    rangeFromDays(30),
   );
   const [nicheKeyword, setNicheKeyword] = useState("");
   const [minFollowers, setMinFollowers] = useState("");
@@ -143,12 +169,20 @@ export function DiscoverPageContent() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkListId, setBulkListId] = useState("");
+  const [newListName, setNewListName] = useState("");
   const [detailProfile, setDetailProfile] = useState<DiscoveryProfile | null>(
     null,
   );
   const [trackedJobIds, setTrackedJobIds] = useState<string[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [jobSheetOpen, setJobSheetOpen] = useState(false);
+
+  const listsQuery = useCreatorLists();
+  const createList = useCreateCreatorList();
+  const bulkAddToList = useBulkAddCreatorsToList();
 
   useEffect(() => {
     const ids = readTrackedJobIds();
@@ -187,12 +221,17 @@ export function DiscoverPageContent() {
   }
 
   const debouncedSearch = useDebouncedValue(search, 300);
+  const debouncedNiche = useDebouncedValue(nicheFilter, 300);
+  const combinedSearch = [debouncedSearch.trim(), debouncedNiche.trim()]
+    .filter(Boolean)
+    .join(" ");
 
   const filtersSignature = [
-    debouncedSearch,
+    combinedSearch,
     region,
     minFollowersFilter,
     maxFollowersFilter,
+    minAvgViews,
     gmvRange,
     unitsSoldRange,
     hasEmail,
@@ -210,7 +249,7 @@ export function DiscoverPageContent() {
 
   const query = useDiscoverySearch({
     region: region || undefined,
-    search: debouncedSearch.trim() || undefined,
+    search: combinedSearch || undefined,
     minFollowers: minFollowersFilter ? Number(minFollowersFilter) : undefined,
     maxFollowers: maxFollowersFilter ? Number(maxFollowersFilter) : undefined,
     gmvRange: gmvRange || undefined,
@@ -305,14 +344,32 @@ export function DiscoverPageContent() {
     [oauthShops],
   );
   const selectedShopId = shopId || shopOptions[0]?.value || "";
-  const rows = query.data?.data ?? [];
+  const rawRows = query.data?.data ?? [];
+  const minAvgViewsNum = minAvgViews ? Number(minAvgViews) : null;
+  const rows = useMemo(() => {
+    if (minAvgViewsNum == null || Number.isNaN(minAvgViewsNum)) return rawRows;
+    return rawRows.filter(
+      (r) => (r.avgEcVideoViewCount ?? 0) >= minAvgViewsNum,
+    );
+  }, [rawRows, minAvgViewsNum]);
   const totalCount = query.data?.meta.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(totalCount / Math.max(1, pageSize)));
+  const pageIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const listOptions: SelectOption[] = useMemo(
+    () =>
+      (listsQuery.data?.lists ?? []).map((l) => ({
+        value: l.id,
+        label: `${l.name} · ${l.memberCount}`,
+      })),
+    [listsQuery.data?.lists],
+  );
   const otherContentFiltersActive = Boolean(
     debouncedSearch.trim() ||
+      debouncedNiche.trim() ||
       region ||
       minFollowersFilter ||
       maxFollowersFilter ||
+      minAvgViews ||
       gmvRange ||
       unitsSoldRange ||
       hasEmail ||
@@ -379,6 +436,26 @@ export function DiscoverPageContent() {
     }
   };
 
+  function toggleSelect(profileId: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(profileId)) next.delete(profileId);
+      else next.add(profileId);
+      return next;
+    });
+  }
+
+  function toggleSelectPage(ids: string[], select: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (select) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
+
   function saveProfile(profileId: string) {
     setSavingId(profileId);
     void save
@@ -395,16 +472,115 @@ export function DiscoverPageContent() {
       .finally(() => setSavingId(null));
   }
 
+  async function ensureCrmCreatorIds(profileIds: string[]) {
+    const creatorIds: string[] = [];
+    for (const profileId of profileIds) {
+      const creator = (await save.mutateAsync(profileId)) as { id: string };
+      if (creator?.id) creatorIds.push(creator.id);
+    }
+    return creatorIds;
+  }
+
+  async function onBulkSave() {
+    if (selectedIds.size === 0) return;
+    setBulkBusy(true);
+    try {
+      const ids = [...selectedIds].slice(0, 100);
+      await ensureCrmCreatorIds(ids);
+      toast.success(`Saved ${ids.length} creator(s) to CRM`);
+      void query.refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bulk save failed");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function onBulkAddToList() {
+    if (selectedIds.size === 0) return;
+    let targetListId = bulkListId;
+    if (!targetListId) {
+      if (!newListName.trim()) {
+        toast.error("Pick a list or enter a new list name");
+        return;
+      }
+      try {
+        const list = await createList.mutateAsync({
+          name: newListName.trim(),
+        });
+        targetListId = list.id;
+        setBulkListId(list.id);
+        setNewListName("");
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to create list",
+        );
+        return;
+      }
+    }
+    setBulkBusy(true);
+    try {
+      const creatorIds = await ensureCrmCreatorIds(
+        [...selectedIds].slice(0, 200),
+      );
+      const result = await bulkAddToList.mutateAsync({
+        listId: targetListId,
+        creatorIds,
+      });
+      toast.success(
+        `List updated: +${result.added} added, ${result.skipped} already in list`,
+      );
+      setSelectedIds(new Set());
+      void query.refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Add to list failed");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  function onStartOutreach() {
+    if (selectedIds.size === 0 && !bulkListId) {
+      toast.error("Select creators or a list first");
+      return;
+    }
+    if (bulkListId && selectedIds.size === 0) {
+      router.push(`/outreach?listId=${encodeURIComponent(bulkListId)}`);
+      return;
+    }
+    void (async () => {
+      setBulkBusy(true);
+      try {
+        const creatorIds = await ensureCrmCreatorIds(
+          [...selectedIds].slice(0, 100),
+        );
+        const params = new URLSearchParams();
+        if (bulkListId) params.set("listId", bulkListId);
+        else params.set("creatorIds", creatorIds.join(","));
+        router.push(`/outreach?${params.toString()}`);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Could not prep outreach",
+        );
+      } finally {
+        setBulkBusy(false);
+      }
+    })();
+  }
+
   const columns = useMemo(
     () =>
       createDiscoverColumns({
         savingId,
         onOpenDetails: setDetailProfile,
         onSave: saveProfile,
+        selectedIds,
+        onToggleSelect: toggleSelect,
+        onToggleSelectPage: toggleSelectPage,
+        pageIds,
       }),
-    // saveProfile closes over save/savingId — recreate when those change
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [save, savingId],
+    [save, savingId, selectedIds, pageIds],
   );
 
   const appReady = tiktok.data?.config?.appConfigured !== false;
@@ -524,9 +700,49 @@ export function DiscoverPageContent() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Discover"
-        description="Sync creators from your authorized TikTok Shop, then filter the shared index by followers, GMV band, units sold, and email."
+        title="Creator Search"
+        description="Find creators, save lists, and launch outreach from one place. Filter by followers, avg views, GMV, niche, and updated window."
       />
+
+      <div
+        className="inline-flex w-fit rounded-lg border border-border bg-background p-1"
+        role="tablist"
+        aria-label="Creator Search sections"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "search"}
+          className={cn(
+            "rounded-md px-3 py-1.5 text-sm transition-colors",
+            activeTab === "search"
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => setTab("search")}
+        >
+          Search
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "lists"}
+          className={cn(
+            "rounded-md px-3 py-1.5 text-sm transition-colors",
+            activeTab === "lists"
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => setTab("lists")}
+        >
+          Lists & CRM
+        </button>
+      </div>
+
+      {activeTab === "lists" ? <CreatorsPageContent embedded /> : null}
+
+      {activeTab === "search" ? (
+        <>
 
       <SectionCard
         title="Sync from your shop"
@@ -699,11 +915,13 @@ export function DiscoverPageContent() {
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Updated</p>
+        <p className="text-sm text-muted-foreground">
+          Updated (GMV window proxy: 30 / 60 / 90 days)
+        </p>
         <DateRangePicker
           value={dateRange}
           onChange={setDateRange}
-          defaultValue={rangeFromMonthToDate()}
+          defaultValue={rangeFromDays(30)}
           ariaLabel="Last updated range"
         />
       </div>
@@ -720,6 +938,15 @@ export function DiscoverPageContent() {
               placeholder="Handle, name or bio"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="discover-niche">Niche / category</FieldLabel>
+            <Input
+              id="discover-niche"
+              placeholder="e.g. beauty, fitness"
+              value={nicheFilter}
+              onChange={(e) => setNicheFilter(e.target.value)}
             />
           </Field>
           <Field>
@@ -815,6 +1042,18 @@ export function DiscoverPageContent() {
             />
           </Field>
           <Field>
+            <FieldLabel htmlFor="discover-min-avg-views">
+              Min avg views
+            </FieldLabel>
+            <Input
+              id="discover-min-avg-views"
+              inputMode="numeric"
+              placeholder="Any (page filter)"
+              value={minAvgViews}
+              onChange={(e) => setMinAvgViews(e.target.value)}
+            />
+          </Field>
+          <Field>
             <FieldLabel>Sort by</FieldLabel>
             <AppReactSelect
               options={SORT_OPTIONS}
@@ -875,6 +1114,75 @@ export function DiscoverPageContent() {
         </SectionCard>
       ) : null}
 
+      {selectedIds.size > 0 ? (
+        <SectionCard
+          title={`${selectedIds.size} selected`}
+          description="Save to CRM, add to a list, or start outreach."
+          actions={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedIds(new Set())}
+            >
+              Clear
+            </Button>
+          }
+        >
+          <FormGrid columns={3} className="lg:grid-cols-4">
+            <Field>
+              <FieldLabel>Existing list</FieldLabel>
+              <AppReactSelect
+                options={[{ value: "", label: "Choose list…" }, ...listOptions]}
+                value={stringSelectValue(
+                  [{ value: "", label: "Choose list…" }, ...listOptions],
+                  bulkListId,
+                )}
+                onChange={(opt) =>
+                  setBulkListId(opt?.value ? String(opt.value) : "")
+                }
+                isSearchable
+                aria-label="Bulk target list"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="bulk-new-list">Or new list name</FieldLabel>
+              <Input
+                id="bulk-new-list"
+                placeholder="e.g. Beauty US Q1"
+                value={newListName}
+                onChange={(e) => setNewListName(e.target.value)}
+              />
+            </Field>
+            <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bulkBusy}
+                onClick={() => void onBulkSave()}
+              >
+                Save to CRM
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bulkBusy}
+                onClick={() => void onBulkAddToList()}
+              >
+                Add to list
+              </Button>
+              <Button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => onStartOutreach()}
+              >
+                Start outreach
+              </Button>
+            </div>
+          </FormGrid>
+        </SectionCard>
+      ) : null}
+
       <DataTable
         tableId="dashboard-discover"
         columns={columns}
@@ -899,7 +1207,7 @@ export function DiscoverPageContent() {
         enableColumnOrdering
         pageSizeOptions={[10, 20, 50, 100]}
         getRowId={(row) => row.id}
-        ariaLabel="Discover creators"
+        ariaLabel="Creator search results"
       />
 
       <DiscoverProfileDetailSheet
@@ -911,6 +1219,8 @@ export function DiscoverPageContent() {
         onSave={saveProfile}
         saving={Boolean(detailProfile && savingId === detailProfile.id)}
       />
+        </>
+      ) : null}
     </div>
   );
 }

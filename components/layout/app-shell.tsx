@@ -70,6 +70,7 @@ export function AppShell({
             isLoading={isLoading}
             isError={isError}
             collapsed={!desktopExpanded}
+            showAccountFooter={area === "dashboard"}
           />
         </div>
 
@@ -86,6 +87,7 @@ export function AppShell({
               isLoading={isLoading}
               isError={isError}
               onNavigate={() => setMobileOpen(false)}
+              showAccountFooter={area === "dashboard"}
               className="rounded-none border-0"
             />
           </SheetContent>

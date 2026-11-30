@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { SidebarNavItem } from "@/components/layout/nav-item";
+import { SidebarAccountFooter } from "@/components/layout/sidebar-account-footer";
 import type { NavResponse } from "@/types/navigation";
 
 export function AppSidebar({
@@ -11,6 +12,7 @@ export function AppSidebar({
   isError,
   onNavigate,
   collapsed = false,
+  showAccountFooter = false,
   className,
 }: {
   data?: NavResponse;
@@ -19,6 +21,8 @@ export function AppSidebar({
   isError: boolean;
   onNavigate?: () => void;
   collapsed?: boolean;
+  /** Merchant dashboard only — shop switcher + account/billing menu */
+  showAccountFooter?: boolean;
   className?: string;
 }) {
   return (
@@ -29,10 +33,10 @@ export function AppSidebar({
         className
       )}
     >
-      <nav className="flex-1 overflow-x-hidden overflow-y-auto px-2 py-3">
+      <nav className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-3">
         {isLoading ? (
           <div className="space-y-2">
-            {Array.from({ length: 8 }).map((_, i) => (
+            {Array.from({ length: 5 }).map((_, i) => (
               <div
                 key={i}
                 className="h-9 animate-pulse rounded-lg bg-sidebar-accent"
@@ -66,6 +70,13 @@ export function AppSidebar({
           </div>
         ))}
       </nav>
+
+      {showAccountFooter ? (
+        <SidebarAccountFooter
+          collapsed={collapsed}
+          onNavigate={onNavigate}
+        />
+      ) : null}
     </aside>
   );
 }

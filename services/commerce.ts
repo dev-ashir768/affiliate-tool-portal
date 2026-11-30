@@ -116,12 +116,19 @@ export async function syncAffiliateOrders(body: {
 }
 
 export async function fetchAnalyticsOverview(
-  params: { from?: string; to?: string } = {},
+  params: {
+    from?: string;
+    to?: string;
+    shopId?: string;
+    campaignId?: string;
+  } = {},
   signal?: AbortSignal,
 ) {
   const qs = new URLSearchParams();
   if (params.from) qs.set("from", params.from);
   if (params.to) qs.set("to", params.to);
+  if (params.shopId) qs.set("shopId", params.shopId);
+  if (params.campaignId) qs.set("campaignId", params.campaignId);
   const suffix = qs.toString();
   const res = await fetch(
     `/api/analytics/overview${suffix ? `?${suffix}` : ""}`,

@@ -1,11 +1,28 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CheckboxLabel } from "@/components/ui/checkbox";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/layout/page-header";
+import { FormGrid, SectionCard } from "@/components/layout/section-card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  AppReactSelect,
+  stringSelectValue,
+  type SelectOption,
+} from "@/components/ui/react-select";
+import { useActiveShop } from "@/hooks/use-active-shop";
+import {
+  useAutomationRuns,
+  useCreateAutomationRun,
+} from "@/hooks/use-automations";
 import {
   useBulkSendOutreach,
   useCampaigns,
@@ -16,42 +33,117 @@ import {
   useOutreachMessages,
   useOutreachTemplates,
   usePatchOutreachTemplate,
-  useSendOutreach,
 } from "@/hooks/use-creators";
 import {
-  AppReactSelect,
-  stringSelectValue,
-  type SelectOption,
-} from "@/components/ui/react-select";
+  useAffiliateInvites,
+  useCreateAffiliateInvite,
+  useInviteProducts,
+} from "@/hooks/use-invites";
 
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
-import { CheckboxLabel } from "@/components/ui/checkbox";
-import { PageHeader } from "@/components/layout/page-header";
-import { FormGrid, SectionCard } from "@/components/layout/section-card";
+type OutreachMode = "email" | "invite" | "both";
+
+function defaultEndAt(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  return d.toISOString().slice(0, 16);
+}
+
+const MODE_OPTIONS: Array<{ id: OutreachMode; label: string; hint: string }> = [
+  {
+    id: "email",
+    label: "Email only",
+    hint: "Bulk email / DM copy via outreach templates",
+  },
+  {
+    id: "invite",
+    label: "Target Collab only",
+    hint: "TikTok affiliate invite with products + commission",
+  },
+  {
+    id: "both",
+    label: "Email then Collab",
+    hint: "Automation: email first, optional delayed invite follow-up",
+  },
+];
+
 export function OutreachPageContent() {
+  const searchParams = useSearchParams();
   const templatesQuery = useOutreachTemplates();
   const messagesQuery = useOutreachMessages();
   const creatorsQuery = useCreators();
   const listsQuery = useCreatorLists();
   const campaignsQuery = useCampaigns();
   const emailStatus = useOutreachEmailStatus();
+  const invitesQuery = useAffiliateInvites();
+  const runsQuery = useAutomationRuns();
   const createTemplate = useCreateOutreachTemplate();
   const patchTemplate = usePatchOutreachTemplate();
-  const send = useSendOutreach();
   const bulkSend = useBulkSendOutreach();
+  const createInvite = useCreateAffiliateInvite();
+  const createRun = useCreateAutomationRun();
 
-  const [name, setName] = useState("");
+  const {
+    shops,
+    activeShopId: globalShopId,
+    setActiveShop,
+    isLoading: shopsLoading,
+  } = useActiveShop();
+
+  const oauthShops = useMemo(
+    () => shops.filter((s) => Boolean(s.oauthConnected)),
+    [shops],
+  );
+
+  const [mode, setMode] = useState<OutreachMode>("both");
+  const [runName, setRunName] = useState("Outreach run");
+  const [campaignId, setCampaignId] = useState("");
+  const [listId, setListId] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [shopId, setShopId] = useState("");
+  const [templateId, setTemplateId] = useState("");
   const [subject, setSubject] = useState("Collab with {{displayName}}");
   const [bodyText, setBodyText] = useState(
     "Hi {{displayName}} (@{{handle}}),\n\nWe'd love to invite you to our TikTok Shop campaign.\n\n— Team",
   );
+  const [inviteDelay, setInviteDelay] = useState("1440");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteMessage, setInviteMessage] = useState(
+    "Exclusive collab invite — check your TikTok Shop affiliate inbox.",
+  );
+  const [endAt, setEndAt] = useState(defaultEndAt);
+  const [commissionPercent, setCommissionPercent] = useState("15");
+  const [hasFreeSample, setHasFreeSample] = useState(false);
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [tplName, setTplName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [templateId, setTemplateId] = useState("");
-  const [creatorId, setCreatorId] = useState("");
-  const [campaignId, setCampaignId] = useState("");
-  const [listId, setListId] = useState("");
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const activeShopId = useMemo(() => {
+    const preferred = shopId || globalShopId;
+    if (preferred && oauthShops.some((s) => s.id === preferred)) {
+      return preferred;
+    }
+    return oauthShops[0]?.id ?? null;
+  }, [shopId, globalShopId, oauthShops]);
+
+  const needsInvite = mode === "invite" || mode === "both";
+  const needsEmail = mode === "email" || mode === "both";
+  const productsQuery = useInviteProducts(needsInvite ? activeShopId : null);
+
+  useEffect(() => {
+    const fromList = searchParams.get("listId");
+    const fromCreators = searchParams.get("creatorIds");
+    if (fromList) setListId(fromList);
+    if (fromCreators) {
+      const ids = fromCreators
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (ids.length) setSelectedIds(new Set(ids));
+    }
+  }, [searchParams]);
 
   const creators = useMemo(
     () => creatorsQuery.data?.creators ?? [],
@@ -61,7 +153,10 @@ export function OutreachPageContent() {
     () => creators.filter((c) => Boolean(c.contactEmail)),
     [creators],
   );
-
+  const withOpenId = useMemo(
+    () => creators.filter((c) => Boolean(c.creatorOpenId)),
+    [creators],
+  );
   const templates = useMemo(
     () => templatesQuery.data?.templates ?? [],
     [templatesQuery.data?.templates],
@@ -70,15 +165,18 @@ export function OutreachPageContent() {
     () => campaignsQuery.data?.campaigns ?? [],
     [campaignsQuery.data?.campaigns],
   );
+  const products = productsQuery.data?.products ?? [];
+  const messages = messagesQuery.data?.messages ?? [];
+  const invites = invitesQuery.data?.invites ?? [];
+  const runs = runsQuery.data?.runs ?? [];
 
   const templateOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "Use form subject/body" },
+      { value: "", label: "Use subject/body below" },
       ...templates.map((t) => ({ value: t.id, label: t.name })),
     ],
     [templates],
   );
-
   const campaignOptions: SelectOption[] = useMemo(
     () => [
       { value: "", label: "No campaign" },
@@ -86,7 +184,6 @@ export function OutreachPageContent() {
     ],
     [campaigns],
   );
-
   const listOptions: SelectOption[] = useMemo(
     () => [
       { value: "", label: "No list (pick creators)" },
@@ -97,26 +194,15 @@ export function OutreachPageContent() {
     ],
     [listsQuery.data?.lists],
   );
-
-  const creatorOptions: SelectOption[] = useMemo(
-    () => [
-      { value: "", label: "Single creator…" },
-      ...creators.map((c) => ({
-        value: c.id,
-        label: `@${c.handle}${c.contactEmail ? "" : " (no email)"}`,
-      })),
-    ],
-    [creators],
-  );
-
-  function loadTemplate(id: string) {
-    const t = (templatesQuery.data?.templates ?? []).find((x) => x.id === id);
-    if (!t) return;
-    setEditingId(t.id);
-    setName(t.name);
-    setSubject(t.subject);
-    setBodyText(t.bodyText);
-  }
+  const shopOptions: SelectOption[] = useMemo(() => {
+    if (oauthShops.length === 0) {
+      return [{ value: "", label: "No OAuth shop" }];
+    }
+    return oauthShops.map((s) => ({
+      value: s.id,
+      label: `${s.displayName || s.id} (${s.region})`,
+    }));
+  }, [oauthShops]);
 
   function toggleCreator(id: string) {
     setSelectedIds((prev) => {
@@ -127,391 +213,607 @@ export function OutreachPageContent() {
     });
   }
 
-  function selectAllWithEmail() {
-    setSelectedIds(new Set(withEmail.map((c) => c.id)));
+  function toggleProduct(id: string) {
+    setSelectedProductIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function audiencePayload():
+    | { listId: string }
+    | { creatorIds: string[] } {
+    if (listId) return { listId };
+    return { creatorIds: [...selectedIds] };
+  }
+
+  function hasAudience() {
+    return Boolean(listId) || selectedIds.size > 0;
+  }
+
+  async function onLaunch(e: React.FormEvent) {
+    e.preventDefault();
+    if (!hasAudience()) {
+      toast.error("Select a list or at least one creator");
+      return;
+    }
+
+    const pct = Number(commissionPercent);
+    if (needsInvite) {
+      if (!activeShopId) {
+        toast.error("Authorize a TikTok shop for Target Collab");
+        return;
+      }
+      if (!inviteName.trim() && !runName.trim()) {
+        toast.error("Invite / run name required");
+        return;
+      }
+      if (selectedProductIds.size === 0) {
+        toast.error("Select at least one product");
+        return;
+      }
+      if (!Number.isFinite(pct) || pct < 10) {
+        toast.error("Commission must be at least 10%");
+        return;
+      }
+    }
+
+    if (needsEmail && !templateId && (!subject.trim() || !bodyText.trim())) {
+      toast.error("Pick a template or enter subject + body");
+      return;
+    }
+
+    try {
+      if (mode === "email") {
+        const result = await bulkSend.mutateAsync({
+          ...audiencePayload(),
+          templateId: templateId || undefined,
+          campaignId: campaignId || null,
+          subject: templateId ? undefined : subject,
+          bodyText: templateId ? undefined : bodyText,
+          sync: false,
+        });
+        toast.success(
+          result.jobId
+            ? `Queued ${result.queued} emails`
+            : `Sent ${result.sent}, failed ${result.failed}`,
+        );
+        void messagesQuery.refetch();
+        return;
+      }
+
+      if (mode === "invite") {
+        const result = await createInvite.mutateAsync({
+          shopId: activeShopId!,
+          campaignId: campaignId || null,
+          name: inviteName.trim() || runName.trim(),
+          message: inviteMessage.trim() || null,
+          endAt: new Date(endAt).toISOString(),
+          hasFreeSample,
+          sampleApprovalExempt: hasFreeSample,
+          products: [...selectedProductIds].map((id) => ({
+            id,
+            commissionPercent: pct,
+          })),
+          ...audiencePayload(),
+          sync: false,
+        });
+        toast.success(
+          result.status === "QUEUED"
+            ? `Queued Target Collab (${result.invite.recipients.length} creators)`
+            : `Invite ${result.status.toLowerCase()}`,
+        );
+        void invitesQuery.refetch();
+        return;
+      }
+
+      // both → automation
+      const delayMinutes = Math.max(0, Number(inviteDelay) || 0);
+      const steps: Parameters<typeof createRun.mutateAsync>[0]["steps"] = [
+        {
+          kind: "EMAIL",
+          delayMinutes: 0,
+          ...(templateId
+            ? { templateId }
+            : { subject: subject.trim(), bodyText }),
+        },
+        {
+          kind: "AFFILIATE_INVITE",
+          delayMinutes,
+          inviteName: inviteName.trim() || runName.trim(),
+          message: inviteMessage.trim() || null,
+          endAt: new Date(endAt).toISOString(),
+          hasFreeSample,
+          sampleApprovalExempt: hasFreeSample,
+          products: [...selectedProductIds].map((id) => ({
+            id,
+            commissionPercent: pct,
+          })),
+        },
+      ];
+
+      const result = await createRun.mutateAsync({
+        name: runName.trim() || "Email then invite",
+        campaignId: campaignId || null,
+        shopId: activeShopId,
+        ...audiencePayload(),
+        steps,
+      });
+      toast.success(
+        `Automation queued (${result.run.steps.length} steps)`,
+      );
+      void runsQuery.refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Launch failed");
+    }
   }
 
   async function onSaveTemplate(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !subject.trim() || !bodyText.trim()) return;
+    if (!tplName.trim() || !subject.trim() || !bodyText.trim()) return;
     try {
       if (editingId) {
         await patchTemplate.mutateAsync({
           id: editingId,
           body: {
-            name: name.trim(),
+            name: tplName.trim(),
             subject: subject.trim(),
             bodyText,
           },
         });
         toast.success("Template updated");
       } else {
-        await createTemplate.mutateAsync({
-          name: name.trim(),
+        const t = await createTemplate.mutateAsync({
+          name: tplName.trim(),
           subject: subject.trim(),
           bodyText,
         });
+        setTemplateId(t.id);
         toast.success("Template saved");
       }
       setEditingId(null);
-      setName("");
+      setTplName("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save");
     }
   }
 
-  async function onSend(e: React.FormEvent) {
-    e.preventDefault();
-    if (!creatorId) {
-      toast.error("Pick a creator");
-      return;
-    }
-    try {
-      const msg = await send.mutateAsync({
-        creatorId,
-        templateId: templateId || undefined,
-        campaignId: campaignId || null,
-        subject: templateId ? undefined : subject,
-        bodyText: templateId ? undefined : bodyText,
-      });
-      if (msg.status === "SENT") toast.success("Outreach sent");
-      else if (msg.status === "FAILED")
-        toast.error(msg.lastError ?? "Outreach failed");
-      else toast.message(`Outreach ${msg.status}`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Send failed");
-    }
-  }
+  const loading =
+    templatesQuery.isLoading ||
+    creatorsQuery.isLoading ||
+    shopsLoading ||
+    listsQuery.isLoading;
 
-  async function onBulk(sync: boolean) {
-    if (!listId && selectedIds.size === 0) {
-      toast.error("Select a list or at least one creator");
-      return;
-    }
-    try {
-      const result = await bulkSend.mutateAsync({
-        ...(listId ? { listId } : { creatorIds: [...selectedIds] }),
-        templateId: templateId || undefined,
-        campaignId: campaignId || null,
-        subject: templateId ? undefined : subject,
-        bodyText: templateId ? undefined : bodyText,
-        sync,
-      });
-      const truncated = result.list?.truncated
-        ? ` (list had ${result.list.totalMembers}, capped at 100)`
-        : "";
-      if (result.jobId) {
-        toast.success(
-          `Queued ${result.queued} emails` +
-            (result.skippedNoEmail
-              ? ` (${result.skippedNoEmail} skipped, no email)`
-              : "") +
-            truncated,
-        );
-      } else {
-        toast.success(
-          `Sent ${result.sent}, failed ${result.failed}` +
-            (result.skippedNoEmail
-              ? `, skipped ${result.skippedNoEmail} (no email)`
-              : "") +
-            truncated,
-        );
-      }
-      void messagesQuery.refetch();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Bulk send failed");
-    }
-  }
-
-  if (templatesQuery.isLoading || creatorsQuery.isLoading) {
+  if (loading) {
     return (
       <div className="flex flex-col gap-6">
         <Skeleton className="h-14 w-full max-w-md" />
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Skeleton className="h-80 w-full" />
-          <Skeleton className="h-80 w-full" />
-        </div>
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-80 w-full" />
       </div>
     );
   }
 
-  const messages = messagesQuery.data?.messages ?? [];
-  const saving = createTemplate.isPending || patchTemplate.isPending;
   const delivery = emailStatus.data;
-  const sendBlocked = delivery?.ready === false;
+  const emailBlocked = needsEmail && delivery?.ready === false;
+  const launching =
+    bulkSend.isPending || createInvite.isPending || createRun.isPending;
+  const audienceCreators = needsEmail && !needsInvite ? withEmail : creators;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Outreach"
-        description={
-          <>
-            Email templates with {"{{handle}}"} / {"{{displayName}}"} tokens.
-            Single or bulk send to CRM creators.
-          </>
-        }
+        description="One workflow for bulk email, Target Collab invites, or both with optional follow-up delay."
       />
 
-      {/* Shown only when sending is limited; healthy email needs no banner. */}
-      {delivery && !delivery.ready ? (
+      {delivery && !delivery.ready && needsEmail ? (
         <div className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-          <span className="font-medium">
-            Email sending isn&apos;t available right now.
-          </span>{" "}
-          Please contact support.
+          <span className="font-medium">Email sending isn&apos;t available.</span>{" "}
+          Contact support or use Target Collab only.
         </div>
-      ) : delivery && !delivery.live ? (
+      ) : delivery && !delivery.live && needsEmail ? (
         <div className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">Test mode:</span>{" "}
-          emails are recorded but not delivered to creators.
+          <span className="font-medium text-foreground">Test mode:</span> emails
+          are recorded but not delivered.
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard
-          title={editingId ? "Edit template" : "New template"}
-          description="Pick an existing template to edit, or write a new one."
-          actions={
-            editingId ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setEditingId(null);
-                  setName("");
-                }}
-              >
-                Cancel edit
-              </Button>
-            ) : undefined
-          }
-        >
-          <form
-            onSubmit={(e) => void onSaveTemplate(e)}
-            className="flex h-full flex-col gap-4"
-          >
-            {templates.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {templates.map((t) => (
-                  <Button
-                    key={t.id}
-                    type="button"
-                    size="sm"
-                    variant={editingId === t.id ? "default" : "outline"}
-                    onClick={() => loadTemplate(t.id)}
-                  >
-                    {t.name}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-            <Field>
-              <FieldLabel htmlFor="template-name">Template name</FieldLabel>
-              <Input
-                id="template-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="template-subject">Subject</FieldLabel>
-              <Input
-                id="template-subject"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="template-body">Body</FieldLabel>
-              <Textarea
-                id="template-body"
-                value={bodyText}
-                onChange={(e) => setBodyText(e.target.value)}
-                rows={7}
-              />
-            </Field>
-            <Button
-              type="submit"
-              size="lg"
-              className="mt-auto self-end"
-              disabled={saving}
+      <SectionCard
+        title="1. Mode"
+        description="Choose how this outreach run should contact creators."
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          {MODE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setMode(opt.id)}
+              className={cn(
+                "rounded-xl border px-4 py-3 text-left transition-colors",
+                mode === opt.id
+                  ? "border-primary bg-primary/5"
+                  : "border-border hover:bg-muted/40",
+              )}
             >
-              {editingId ? "Update template" : "Save template"}
-            </Button>
-          </form>
+              <p className="text-sm font-medium">{opt.label}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{opt.hint}</p>
+            </button>
+          ))}
+        </div>
+      </SectionCard>
+
+      <form onSubmit={(e) => void onLaunch(e)} className="flex flex-col gap-6">
+        <SectionCard
+          title="2. Audience"
+          description="Use a saved list from Creator Search, or pick CRM creators."
+        >
+          <FormGrid columns={2}>
+            <Field>
+              <FieldLabel>Run name</FieldLabel>
+              <Input
+                value={runName}
+                onChange={(e) => setRunName(e.target.value)}
+                placeholder="Spring beauty push"
+              />
+            </Field>
+            <Field>
+              <FieldLabel>Campaign (optional)</FieldLabel>
+              <AppReactSelect
+                options={campaignOptions}
+                value={stringSelectValue(campaignOptions, campaignId)}
+                onChange={(opt) =>
+                  setCampaignId(opt?.value ? String(opt.value) : "")
+                }
+                isSearchable
+                aria-label="Campaign"
+              />
+            </Field>
+            <Field>
+              <FieldLabel>Creator list</FieldLabel>
+              <AppReactSelect
+                options={listOptions}
+                value={stringSelectValue(listOptions, listId)}
+                onChange={(opt) =>
+                  setListId(opt?.value ? String(opt.value) : "")
+                }
+                isSearchable
+                aria-label="Creator list"
+              />
+            </Field>
+          </FormGrid>
+
+          {!listId ? (
+            <div className="mt-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {selectedIds.size} selected
+                  {needsEmail ? ` · ${withEmail.length} have email` : ""}
+                  {needsInvite ? ` · ${withOpenId.length} have TikTok open id` : ""}
+                </p>
+                {needsEmail ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setSelectedIds(new Set(withEmail.map((c) => c.id)))
+                    }
+                  >
+                    Select all with email
+                  </Button>
+                ) : null}
+              </div>
+              <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-3">
+                {audienceCreators.map((c) => (
+                  <CheckboxLabel
+                    key={c.id}
+                    checked={selectedIds.has(c.id)}
+                    onChange={() => toggleCreator(c.id)}
+                  >
+                    @{c.handle}
+                    {c.contactEmail ? "" : " · no email"}
+                    {c.creatorOpenId ? "" : " · no open id"}
+                  </CheckboxLabel>
+                ))}
+                {audienceCreators.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No CRM creators yet. Save from Creator Search first.
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Using list members (manual picks ignored while a list is selected).
+            </p>
+          )}
         </SectionCard>
 
-        <SectionCard
-          title="Send"
-          description="Send to one creator, or queue a bulk send to a list or selection."
-        >
-          <div className="flex flex-col gap-5">
+        {needsEmail ? (
+          <SectionCard
+            title="3. Email"
+            description="Template or freeform subject/body. Tokens: {{handle}}, {{displayName}}."
+          >
             <FormGrid columns={2}>
               <Field>
                 <FieldLabel>Template</FieldLabel>
                 <AppReactSelect
                   options={templateOptions}
                   value={stringSelectValue(templateOptions, templateId)}
-                  onChange={(opt) =>
-                    setTemplateId(opt?.value ? String(opt.value) : "")
-                  }
-                  isSearchable={templates.length > 8}
-                  aria-label="Outreach template"
+                  onChange={(opt) => {
+                    const id = opt?.value ? String(opt.value) : "";
+                    setTemplateId(id);
+                    const t = templates.find((x) => x.id === id);
+                    if (t) {
+                      setSubject(t.subject);
+                      setBodyText(t.bodyText);
+                    }
+                  }}
+                  isSearchable
+                  aria-label="Email template"
                 />
               </Field>
               <Field>
-                <FieldLabel>Campaign</FieldLabel>
-                <AppReactSelect
-                  options={campaignOptions}
-                  value={stringSelectValue(campaignOptions, campaignId)}
-                  onChange={(opt) =>
-                    setCampaignId(opt?.value ? String(opt.value) : "")
-                  }
-                  isSearchable={campaigns.length > 8}
-                  aria-label="Campaign"
+                <FieldLabel>Subject</FieldLabel>
+                <Input
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  disabled={Boolean(templateId)}
                 />
               </Field>
             </FormGrid>
-
-            <form
-              onSubmit={(e) => void onSend(e)}
-              className="flex flex-col gap-2 rounded-lg border p-4"
+            <Field className="mt-4">
+              <FieldLabel>Body</FieldLabel>
+              <Textarea
+                rows={6}
+                value={bodyText}
+                onChange={(e) => setBodyText(e.target.value)}
+                disabled={Boolean(templateId)}
+              />
+            </Field>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="mt-2"
+              onClick={() => setShowTemplates((v) => !v)}
             >
-              <FieldLabel>Single creator</FieldLabel>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <AppReactSelect
-                  className="min-w-0 flex-1"
-                  options={creatorOptions}
-                  value={stringSelectValue(creatorOptions, creatorId)}
-                  onChange={(opt) =>
-                    setCreatorId(opt?.value ? String(opt.value) : "")
-                  }
-                  isSearchable
-                  aria-label="Single creator"
-                />
+              {showTemplates ? "Hide template editor" : "Manage templates"}
+            </Button>
+            {showTemplates ? (
+              <form
+                onSubmit={(e) => void onSaveTemplate(e)}
+                className="mt-3 space-y-3 rounded-lg border p-3"
+              >
+                <Field>
+                  <FieldLabel>Template name</FieldLabel>
+                  <Input
+                    value={tplName}
+                    onChange={(e) => setTplName(e.target.value)}
+                    placeholder="Save current subject/body as…"
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  {templates.map((t) => (
+                    <Button
+                      key={t.id}
+                      type="button"
+                      size="sm"
+                      variant={editingId === t.id ? "default" : "outline"}
+                      onClick={() => {
+                        setEditingId(t.id);
+                        setTplName(t.name);
+                        setTemplateId(t.id);
+                        setSubject(t.subject);
+                        setBodyText(t.bodyText);
+                      }}
+                    >
+                      {t.name}
+                    </Button>
+                  ))}
+                </div>
                 <Button
                   type="submit"
-                  size="lg"
-                  disabled={send.isPending || sendBlocked}
-                >
-                  {send.isPending ? "Sending…" : "Send one"}
-                </Button>
-              </div>
-            </form>
-
-            <div className="flex flex-col gap-3 rounded-lg border p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium">
-                  Bulk ({listId ? "using list" : `${selectedIds.size} selected`})
-                </span>
-                <Button
-                  type="button"
                   size="sm"
-                  variant="outline"
-                  onClick={selectAllWithEmail}
+                  disabled={
+                    createTemplate.isPending || patchTemplate.isPending
+                  }
                 >
-                  Select all with email ({withEmail.length})
+                  {editingId ? "Update template" : "Save as template"}
                 </Button>
-              </div>
+              </form>
+            ) : null}
+          </SectionCard>
+        ) : null}
+
+        {needsInvite ? (
+          <SectionCard
+            title={needsEmail ? "4. Target Collab" : "3. Target Collab"}
+            description="Products, commission, and invite details for TikTok Affiliate Center."
+          >
+            <FormGrid columns={3}>
               <Field>
-                <FieldLabel>Creator list (optional)</FieldLabel>
+                <FieldLabel>Shop</FieldLabel>
                 <AppReactSelect
-                  options={listOptions}
-                  value={stringSelectValue(listOptions, listId)}
+                  options={shopOptions}
+                  value={stringSelectValue(shopOptions, activeShopId ?? "")}
                   onChange={(opt) => {
                     const next = opt?.value ? String(opt.value) : "";
-                    setListId(next);
-                    if (next) setSelectedIds(new Set());
+                    setShopId(next);
+                    if (next) setActiveShop(next);
+                    setSelectedProductIds(new Set());
                   }}
-                  isSearchable={(listsQuery.data?.lists?.length ?? 0) > 8}
-                  aria-label="Creator list"
+                  isDisabled={oauthShops.length === 0}
+                  isSearchable
+                  aria-label="Shop"
                 />
               </Field>
-              <div className="max-h-48 overflow-y-auto rounded-lg border">
-                {creators.length === 0 ? (
-                  <p className="px-3 py-4 text-sm text-muted-foreground">
-                    No CRM creators yet.
-                  </p>
-                ) : (
-                  <ul className="divide-y">
-                    {creators.map((c) => (
-                      <li key={c.id} className="px-3 py-2">
-                        <CheckboxLabel
-                          checked={selectedIds.has(c.id)}
-                          disabled={!c.contactEmail}
-                          onChange={() => toggleCreator(c.id)}
-                        >
-                          @{c.handle}
-                          <span className="text-muted-foreground">
-                            {" · "}
-                            {c.contactEmail ?? "no email"}
-                          </span>
-                        </CheckboxLabel>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  disabled={
-                    bulkSend.isPending || selectedIds.size === 0 || sendBlocked
-                  }
-                  onClick={() => void onBulk(true)}
-                >
-                  Send bulk now
-                </Button>
-                <Button
-                  type="button"
-                  size="lg"
-                  disabled={
-                    bulkSend.isPending || selectedIds.size === 0 || sendBlocked
-                  }
-                  onClick={() => void onBulk(false)}
-                >
-                  {bulkSend.isPending ? "Queuing…" : "Queue bulk send"}
-                </Button>
-              </div>
+              <Field>
+                <FieldLabel>Invite name</FieldLabel>
+                <Input
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder={runName || "Collab invite"}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>Commission %</FieldLabel>
+                <Input
+                  inputMode="decimal"
+                  value={commissionPercent}
+                  onChange={(e) => setCommissionPercent(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>Ends at</FieldLabel>
+                <Input
+                  type="datetime-local"
+                  value={endAt}
+                  onChange={(e) => setEndAt(e.target.value)}
+                />
+              </Field>
+              {mode === "both" ? (
+                <Field>
+                  <FieldLabel>Follow-up delay (minutes)</FieldLabel>
+                  <Input
+                    inputMode="numeric"
+                    value={inviteDelay}
+                    onChange={(e) => setInviteDelay(e.target.value)}
+                    placeholder="1440 = 1 day"
+                  />
+                </Field>
+              ) : null}
+            </FormGrid>
+            <Field className="mt-4">
+              <FieldLabel>Invite message</FieldLabel>
+              <Textarea
+                rows={3}
+                value={inviteMessage}
+                onChange={(e) => setInviteMessage(e.target.value)}
+              />
+            </Field>
+            <CheckboxLabel
+              className="mt-3"
+              checked={hasFreeSample}
+              onChange={(e) => setHasFreeSample(e.target.checked)}
+            >
+              Offer free sample
+            </CheckboxLabel>
+            <div className="mt-4 max-h-56 space-y-1 overflow-y-auto rounded-lg border p-3">
+              {productsQuery.isLoading ? (
+                <p className="text-sm text-muted-foreground">Loading products…</p>
+              ) : products.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No products for this shop.
+                </p>
+              ) : (
+                products.map((p) => (
+                  <CheckboxLabel
+                    key={p.id}
+                    checked={selectedProductIds.has(p.id)}
+                    onChange={() => toggleProduct(p.id)}
+                  >
+                    {p.title || p.id}
+                  </CheckboxLabel>
+                ))
+              )}
             </div>
+          </SectionCard>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" size="lg" disabled={launching || emailBlocked}>
+            {launching
+              ? "Launching…"
+              : mode === "email"
+                ? "Send emails"
+                : mode === "invite"
+                  ? "Send Target Collabs"
+                  : "Start automation"}
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            {mode === "both"
+              ? "Runs as an automation (email → delayed invite)."
+              : mode === "invite"
+                ? "Creates a TikTok affiliate invite job."
+                : "Queues bulk outreach email."}
+          </p>
+        </div>
+      </form>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <SectionCard title="Automation runs" description="Email → invite pipelines.">
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {runs.slice(0, 12).map((run) => (
+              <div
+                key={run.id}
+                className="flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{run.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {run.steps.map((s) => s.kind).join(" → ")}
+                  </p>
+                </div>
+                <Badge variant="secondary">{run.status}</Badge>
+              </div>
+            ))}
+            {runs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No runs yet.</p>
+            ) : null}
           </div>
         </SectionCard>
-      </div>
 
-      <SectionCard
-        title="Recent messages"
-        description="Latest outreach emails and their status."
-        contentClassName="px-0"
-      >
-        {messages.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-            No outreach yet.
-          </p>
-        ) : (
-          <ul className="divide-y">
-            {messages.map((m) => (
-              <li
+        <SectionCard title="Recent emails" description="Outreach message log.">
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {messages.slice(0, 12).map((m) => (
+              <div
                 key={m.id}
-                className="flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+                className="flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
               >
                 <div className="min-w-0">
                   <p className="truncate font-medium">{m.subject}</p>
-                  <p className="truncate text-muted-foreground">
-                    @{m.creatorHandle}
-                    {m.toEmail ? ` · ${m.toEmail}` : ""}
+                  <p className="text-xs text-muted-foreground">
+                    {m.toEmail ?? "—"}
                   </p>
                 </div>
-                <Badge variant="outline" className="self-start rounded-md sm:self-center">
-                  {m.status}
-                </Badge>
-              </li>
+                <Badge variant="secondary">{m.status}</Badge>
+              </div>
             ))}
-          </ul>
-        )}
-      </SectionCard>
+            {messages.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No emails yet.</p>
+            ) : null}
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Recent invites"
+          description="Target Collab invite jobs."
+        >
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {invites.slice(0, 12).map((inv) => (
+              <div
+                key={inv.id}
+                className="flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{inv.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {inv.recipients?.length ?? 0} recipients
+                  </p>
+                </div>
+                <Badge variant="secondary">{inv.status}</Badge>
+              </div>
+            ))}
+            {invites.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No invites yet.</p>
+            ) : null}
+          </div>
+        </SectionCard>
+      </div>
     </div>
   );
 }

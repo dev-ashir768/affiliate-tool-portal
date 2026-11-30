@@ -5,6 +5,7 @@ import { DataTableColumnHeader } from "@/components/data-table";
 import type { DataTableFeatures } from "@/components/data-table/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { DiscoveryProfile } from "@/types/commerce";
 
 const columnHelper = createColumnHelper<DataTableFeatures, DiscoveryProfile>();
@@ -31,10 +32,44 @@ export type DiscoverTableActions = {
   onSave: (profileId: string) => void;
   onOpenDetails: (profile: DiscoveryProfile) => void;
   savingId?: string | null;
+  selectedIds: Set<string>;
+  onToggleSelect: (profileId: string) => void;
+  onToggleSelectPage: (profileIds: string[], select: boolean) => void;
+  pageIds: string[];
 };
 
 export function createDiscoverColumns(actions: DiscoverTableActions) {
+  const allPageSelected =
+    actions.pageIds.length > 0 &&
+    actions.pageIds.every((id) => actions.selectedIds.has(id));
+
   return columnHelper.columns([
+    columnHelper.display({
+      id: "select",
+      header: () => (
+        <Checkbox
+          aria-label="Select all on page"
+          checked={allPageSelected}
+          onChange={(e) => {
+            actions.onToggleSelectPage(actions.pageIds, e.target.checked);
+          }}
+        />
+      ),
+      meta: { label: "Select" },
+      enableHiding: false,
+      enableSorting: false,
+      size: 40,
+      cell: (info) => {
+        const id = info.row.original.id;
+        return (
+          <Checkbox
+            aria-label={`Select @${info.row.original.handle}`}
+            checked={actions.selectedIds.has(id)}
+            onChange={() => actions.onToggleSelect(id)}
+          />
+        );
+      },
+    }),
     columnHelper.display({
       id: "creator",
       header: ({ column }) => (
@@ -89,6 +124,17 @@ export function createDiscoverColumns(actions: DiscoverTableActions) {
       cell: (info) => info.getValue()?.toLocaleString() ?? "—",
     }),
     columnHelper.display({
+      id: "avgViews",
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Avg views" />
+      ),
+      meta: { label: "Avg views" },
+      cell: (info) => {
+        const v = info.row.original.avgEcVideoViewCount;
+        return v != null ? Math.round(v).toLocaleString() : "—";
+      },
+    }),
+    columnHelper.display({
       id: "gmv",
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title="GMV" />
@@ -109,9 +155,9 @@ export function createDiscoverColumns(actions: DiscoverTableActions) {
     }),
     columnHelper.accessor("categories", {
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Categories" />
+        <DataTableColumnHeader column={column} title="Niche" />
       ),
-      meta: { label: "Categories" },
+      meta: { label: "Niche / category" },
       size: 220,
       cell: (info) => {
         const cats = info.getValue() ?? [];

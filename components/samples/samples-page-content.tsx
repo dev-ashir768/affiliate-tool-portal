@@ -19,8 +19,8 @@ import {
   useSamples,
   useSyncSamples,
 } from "@/hooks/use-samples";
+import { useActiveShop } from "@/hooks/use-active-shop";
 import { useCreators } from "@/hooks/use-creators";
-import { useShops } from "@/hooks/use-shops";
 import { createSamplesColumns } from "./samples-columns";
 
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -38,26 +38,20 @@ const STATUS_OPTIONS: SelectOption[] = [
 
 export function SamplesPageContent() {
   const [status, setStatus] = useState("");
-  const [shopId, setShopId] = useState("");
   const [manualCreatorId, setManualCreatorId] = useState("");
   const [productTitle, setProductTitle] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const shopsQuery = useShops();
+  const {
+    shops,
+    activeShopId: globalShopId,
+    setActiveShop,
+  } = useActiveShop();
   const creatorsQuery = useCreators();
-  const query = useSamples({
-    status: status || undefined,
-    shopId: shopId || undefined,
-  });
-  const sync = useSyncSamples();
-  const review = useReviewSample();
-  const refreshFulfillment = useRefreshSampleFulfillment();
-  const createManual = useCreateManualSample();
 
   const oauthShops = useMemo(
-    () =>
-      (shopsQuery.data?.shops ?? []).filter((s) => Boolean(s.oauthConnected)),
-    [shopsQuery.data?.shops],
+    () => shops.filter((s) => Boolean(s.oauthConnected)),
+    [shops],
   );
 
   const shopOptions: SelectOption[] = useMemo(() => {
@@ -70,7 +64,21 @@ export function SamplesPageContent() {
     }));
   }, [oauthShops]);
 
-  const selectedShopId = shopId || shopOptions[0]?.value || "";
+  const selectedShopId = useMemo(() => {
+    if (globalShopId && oauthShops.some((s) => s.id === globalShopId)) {
+      return globalShopId;
+    }
+    return shopOptions[0]?.value || "";
+  }, [globalShopId, oauthShops, shopOptions]);
+
+  const query = useSamples({
+    status: status || undefined,
+    shopId: selectedShopId || undefined,
+  });
+  const sync = useSyncSamples();
+  const review = useReviewSample();
+  const refreshFulfillment = useRefreshSampleFulfillment();
+  const createManual = useCreateManualSample();
 
   const creatorOptions: SelectOption[] = useMemo(
     () => [
@@ -202,9 +210,10 @@ export function SamplesPageContent() {
                 <AppReactSelect
                   options={shopOptions}
                   value={stringSelectValue(shopOptions, selectedShopId)}
-                  onChange={(opt) =>
-                    setShopId(opt?.value ? String(opt.value) : "")
-                  }
+                  onChange={(opt) => {
+                    const next = opt?.value ? String(opt.value) : "";
+                    if (next) setActiveShop(next);
+                  }}
                   isDisabled={oauthShops.length === 0}
                   isSearchable={oauthShops.length > 8}
                   aria-label="Shop"

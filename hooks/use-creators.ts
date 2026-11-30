@@ -6,6 +6,7 @@ import {
   createCreator,
   createCreatorList,
   addCreatorToList,
+  bulkAddCreatorsToList,
   deleteCreator,
   fetchCampaigns,
   fetchCreatorLists,
@@ -89,6 +90,21 @@ export function useAddCreatorToList() {
       listId: string;
       creatorId: string;
     }) => addCreatorToList(listId, creatorId),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ["creators", "lists"] }),
+  });
+}
+
+export function useBulkAddCreatorsToList() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      listId,
+      creatorIds,
+    }: {
+      listId: string;
+      creatorIds: string[];
+    }) => bulkAddCreatorsToList(listId, creatorIds),
     onSuccess: () =>
       void qc.invalidateQueries({ queryKey: ["creators", "lists"] }),
   });

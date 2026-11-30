@@ -114,6 +114,16 @@ export function AppTopbar({
             >
               {isStaff ? "Staff console" : "Settings"}
             </DropdownMenuItem>
+            {!isStaff ? (
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onClick={() => {
+                  router.push("/billing");
+                }}
+              >
+                Billing
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem
               className="cursor-pointer"
               onClick={() => {

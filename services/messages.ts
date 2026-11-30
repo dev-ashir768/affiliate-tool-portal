@@ -67,14 +67,17 @@ export async function fetchConversationMessages(
   };
 }
 
-export async function sendImMessage(conversationId: string, text: string) {
+export async function sendImMessage(
+  conversationId: string,
+  body: { text?: string; productId?: string },
+) {
   const res = await fetch(
     `/api/messages/conversations/${encodeURIComponent(conversationId)}/messages`,
     {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(body),
     },
   );
   return (await parseJson(res)) as CreatorImMessage;

@@ -11,6 +11,8 @@ export async function GET(request: NextRequest) {
     const qs = toQuery({
       from: sp.get("from"),
       to: sp.get("to"),
+      shopId: sp.get("shopId"),
+      campaignId: sp.get("campaignId"),
     });
     const data = await authenticatedApiFetch(`/api/v1/analytics/overview${qs}`, {
       method: "GET",

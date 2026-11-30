@@ -45,9 +45,9 @@ export function useOpenConversation() {
 export function useSendImMessage(conversationId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (text: string) => {
+    mutationFn: (body: { text?: string; productId?: string }) => {
       if (!conversationId) throw new Error("No conversation selected");
-      return sendImMessage(conversationId, text);
+      return sendImMessage(conversationId, body);
     },
     onSuccess: () => {
       if (conversationId) {

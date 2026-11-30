@@ -26,6 +26,7 @@ type Preset = { id: string; label: string; days?: number };
 const PRESETS: Preset[] = [
   { id: "7d", label: "Last 7 days", days: 7 },
   { id: "30d", label: "Last 30 days", days: 30 },
+  { id: "60d", label: "Last 60 days", days: 60 },
   { id: "90d", label: "Last 90 days", days: 90 },
   { id: "all", label: "All time" },
 ];

@@ -1,12 +1,6 @@
-import { CreatorsPageContent } from "@/components/creators/creators-page-content";
-import { pageMetadata } from "@/lib/site-metadata";
+import { redirect } from "next/navigation";
 
-export const metadata = pageMetadata({
-  title: "Creators",
-  description:
-    "Track creators you work with, their performance, and affiliate relationships on TikTok Shop.",
-});
-
+/** Creators CRM lives under Creator Search → Lists & CRM. */
 export default function CreatorsPage() {
-  return <CreatorsPageContent />;
+  redirect("/discover?tab=lists");
 }

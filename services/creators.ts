@@ -91,6 +91,28 @@ export async function addCreatorToList(listId: string, creatorId: string) {
   return parseJson(res);
 }
 
+export async function bulkAddCreatorsToList(
+  listId: string,
+  creatorIds: string[],
+) {
+  const res = await fetch(
+    `/api/creators/lists/${encodeURIComponent(listId)}/members/bulk`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ creatorIds }),
+    },
+  );
+  return (await parseJson(res)) as {
+    ok: boolean;
+    added: number;
+    skipped: number;
+    missing: number;
+    totalRequested: number;
+  };
+}
+
 export async function fetchCampaigns(signal?: AbortSignal) {
   const res = await fetch("/api/creators/campaigns", {
     credentials: "include",

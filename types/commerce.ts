@@ -117,6 +117,14 @@ export type AnalyticsOverview = {
     active: number;
     outreachSent: number;
     outreachFailed: number;
+    /** TikTok IM outbound messages sent. */
+    dmsSent?: number;
+    /** Target Collab invites SENT/PARTIAL. */
+    targetCollabsSent?: number;
+    sampleRequests?: number;
+    samplesApproved?: number;
+    creatorsWithUnits?: number;
+    affiliateUnitsSold?: number;
     orders: number;
     /** Shop-attributed GMV (legacy alias of gmv.shop.gmvCents). */
     gmvCents: number;
@@ -153,6 +161,8 @@ export type AnalyticsOverview = {
   range?: {
     from: string | null;
     to: string | null;
+    shopId?: string | null;
+    campaignId?: string | null;
   };
   charts?: {
     gmvByDay: Array<{ date: string; gmvCents: number }>;
