@@ -151,6 +151,10 @@ export function DiscoverPageContent() {
   const [minFollowersFilter, setMinFollowersFilter] = useState("");
   const [maxFollowersFilter, setMaxFollowersFilter] = useState("");
   const [minAvgViews, setMinAvgViews] = useState("");
+  const [minVideoPosts, setMinVideoPosts] = useState("");
+  const [gmvWindowDays, setGmvWindowDays] = useState<"" | "30" | "60" | "90">(
+    "",
+  );
   const [gmvRange, setGmvRange] = useState("");
   const [unitsSoldRange, setUnitsSoldRange] = useState("");
   const [sortBy, setSortBy] = useState<"followers" | "units" | "updated" | "gmv">(
@@ -176,19 +180,17 @@ export function DiscoverPageContent() {
   const [detailProfile, setDetailProfile] = useState<DiscoveryProfile | null>(
     null,
   );
-  const [trackedJobIds, setTrackedJobIds] = useState<string[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [trackedJobIds, setTrackedJobIds] = useState<string[]>(() =>
+    readTrackedJobIds(),
+  );
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(
+    () => readTrackedJobIds()[0] ?? null,
+  );
   const [jobSheetOpen, setJobSheetOpen] = useState(false);
 
   const listsQuery = useCreatorLists();
   const createList = useCreateCreatorList();
   const bulkAddToList = useBulkAddCreatorsToList();
-
-  useEffect(() => {
-    const ids = readTrackedJobIds();
-    setTrackedJobIds(ids);
-    setSelectedJobId(ids[0] ?? null);
-  }, []);
 
   function trackJob(jobId: string) {
     setTrackedJobIds((prev) => {
@@ -232,6 +234,8 @@ export function DiscoverPageContent() {
     minFollowersFilter,
     maxFollowersFilter,
     minAvgViews,
+    minVideoPosts,
+    gmvWindowDays,
     gmvRange,
     unitsSoldRange,
     hasEmail,
@@ -248,10 +252,16 @@ export function DiscoverPageContent() {
   }
 
   const query = useDiscoverySearch({
-    region: region || undefined,
+    region: region === "US" || region === "UK" ? region : undefined,
     search: combinedSearch || undefined,
     minFollowers: minFollowersFilter ? Number(minFollowersFilter) : undefined,
     maxFollowers: maxFollowersFilter ? Number(maxFollowersFilter) : undefined,
+    minAvgViews: minAvgViews ? Number(minAvgViews) : undefined,
+    minVideoPosts: minVideoPosts ? Number(minVideoPosts) : undefined,
+    gmvWindowDays:
+      gmvWindowDays === "30" || gmvWindowDays === "60" || gmvWindowDays === "90"
+        ? Number(gmvWindowDays) as 30 | 60 | 90
+        : undefined,
     gmvRange: gmvRange || undefined,
     unitsSoldRange: unitsSoldRange || undefined,
     hasEmail: hasEmail === "" ? undefined : hasEmail === "true",
@@ -316,19 +326,19 @@ export function DiscoverPageContent() {
     })
     .map((item) => item.jobId)
     .join(",");
-  useEffect(() => {
-    if (!missingIdsKey) return;
+  const [appliedMissingIdsKey, setAppliedMissingIdsKey] = useState("");
+  if (missingIdsKey && missingIdsKey !== appliedMissingIdsKey) {
+    setAppliedMissingIdsKey(missingIdsKey);
     const missing = missingIdsKey.split(",");
-    setTrackedJobIds((prev) => {
-      const next = prev.filter((id) => !missing.includes(id));
-      if (next.length === prev.length) return prev;
+    const next = trackedJobIds.filter((id) => !missing.includes(id));
+    if (next.length !== trackedJobIds.length) {
       writeTrackedJobIds(next);
-      setSelectedJobId((cur) =>
-        cur && missing.includes(cur) ? (next[0] ?? null) : cur,
-      );
-      return next;
-    });
-  }, [missingIdsKey]);
+      setTrackedJobIds(next);
+      if (selectedJobId && missing.includes(selectedJobId)) {
+        setSelectedJobId(next[0] ?? null);
+      }
+    }
+  }
   const oauthShops = useMemo(
     () => (tiktok.data?.shops ?? []).filter((s) => s.oauthConnected),
     [tiktok.data?.shops],
@@ -344,14 +354,7 @@ export function DiscoverPageContent() {
     [oauthShops],
   );
   const selectedShopId = shopId || shopOptions[0]?.value || "";
-  const rawRows = query.data?.data ?? [];
-  const minAvgViewsNum = minAvgViews ? Number(minAvgViews) : null;
-  const rows = useMemo(() => {
-    if (minAvgViewsNum == null || Number.isNaN(minAvgViewsNum)) return rawRows;
-    return rawRows.filter(
-      (r) => (r.avgEcVideoViewCount ?? 0) >= minAvgViewsNum,
-    );
-  }, [rawRows, minAvgViewsNum]);
+  const rows = useMemo(() => query.data?.data ?? [], [query.data?.data]);
   const totalCount = query.data?.meta.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(totalCount / Math.max(1, pageSize)));
   const pageIds = useMemo(() => rows.map((r) => r.id), [rows]);
@@ -370,6 +373,8 @@ export function DiscoverPageContent() {
       minFollowersFilter ||
       maxFollowersFilter ||
       minAvgViews ||
+      minVideoPosts ||
+      gmvWindowDays ||
       gmvRange ||
       unitsSoldRange ||
       hasEmail ||
@@ -649,7 +654,11 @@ export function DiscoverPageContent() {
       return;
     }
 
-    void onSync(false, { keyword: null, silentStartToast: true });
+    // Defer so this effect does not synchronously cascade setState.
+    const t = window.setTimeout(() => {
+      void onSync(false, { keyword: null, silentStartToast: true });
+    }, 0);
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot when index settles empty
   }, [
     tiktok.isSuccess,
@@ -1048,9 +1057,49 @@ export function DiscoverPageContent() {
             <Input
               id="discover-min-avg-views"
               inputMode="numeric"
-              placeholder="Any (page filter)"
+              placeholder="Any"
               value={minAvgViews}
               onChange={(e) => setMinAvgViews(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="discover-min-posts">
+              Min video posts
+            </FieldLabel>
+            <Input
+              id="discover-min-posts"
+              inputMode="numeric"
+              placeholder="Any"
+              value={minVideoPosts}
+              onChange={(e) => setMinVideoPosts(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel>GMV metrics window</FieldLabel>
+            <AppReactSelect
+              options={[
+                { value: "", label: "Any sync age" },
+                { value: "30", label: "Synced in last 30 days" },
+                { value: "60", label: "Synced in last 60 days" },
+                { value: "90", label: "Synced in last 90 days" },
+              ]}
+              value={stringSelectValue(
+                [
+                  { value: "", label: "Any sync age" },
+                  { value: "30", label: "Synced in last 30 days" },
+                  { value: "60", label: "Synced in last 60 days" },
+                  { value: "90", label: "Synced in last 90 days" },
+                ],
+                gmvWindowDays,
+              )}
+              onChange={(opt) => {
+                const v = opt?.value ? String(opt.value) : "";
+                setGmvWindowDays(
+                  v === "30" || v === "60" || v === "90" ? v : "",
+                );
+              }}
+              isSearchable={false}
+              aria-label="GMV metrics window"
             />
           </Field>
           <Field>

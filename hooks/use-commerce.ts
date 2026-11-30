@@ -40,6 +40,9 @@ export function useDiscoverySearch(params: {
   minFollowers?: number;
   maxFollowers?: number;
   minUnitsSold?: number;
+  minAvgViews?: number;
+  minVideoPosts?: number;
+  gmvWindowDays?: 30 | 60 | 90;
   gmvRange?: string;
   unitsSoldRange?: string;
   gmvRangeContains?: string;
@@ -114,6 +117,7 @@ export function useAnalyticsOverview(
     to?: string;
     shopId?: string;
     campaignId?: string;
+    productId?: string;
   } = {},
 ) {
   const rangeKey = {
@@ -121,6 +125,7 @@ export function useAnalyticsOverview(
     to: params.to ?? "",
     shopId: params.shopId ?? "",
     campaignId: params.campaignId ?? "",
+    productId: params.productId ?? "",
   };
   return useQuery({
     queryKey: ["analytics", "overview", rangeKey],

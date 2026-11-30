@@ -34,6 +34,9 @@ export async function searchDiscovery(
     minFollowers?: number;
     maxFollowers?: number;
     minUnitsSold?: number;
+    minAvgViews?: number;
+    minVideoPosts?: number;
+    gmvWindowDays?: 30 | 60 | 90;
     gmvRange?: string;
     unitsSoldRange?: string;
     gmvRangeContains?: string;
@@ -121,6 +124,7 @@ export async function fetchAnalyticsOverview(
     to?: string;
     shopId?: string;
     campaignId?: string;
+    productId?: string;
   } = {},
   signal?: AbortSignal,
 ) {
@@ -129,6 +133,7 @@ export async function fetchAnalyticsOverview(
   if (params.to) qs.set("to", params.to);
   if (params.shopId) qs.set("shopId", params.shopId);
   if (params.campaignId) qs.set("campaignId", params.campaignId);
+  if (params.productId) qs.set("productId", params.productId);
   const suffix = qs.toString();
   const res = await fetch(
     `/api/analytics/overview${suffix ? `?${suffix}` : ""}`,

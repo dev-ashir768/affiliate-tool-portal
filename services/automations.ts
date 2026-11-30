@@ -39,11 +39,18 @@ export async function createAutomationRun(body: {
         sellerContactEmail?: string | null;
         hasFreeSample?: boolean;
         sampleApprovalExempt?: boolean;
+        onlyIfNoResponse?: boolean;
         products: Array<{
           id: string;
           commissionPercent: number;
           shopAdsCommissionPercent?: number;
         }>;
+      }
+    | {
+        kind: "CREATOR_IM";
+        delayMinutes?: number;
+        bodyText: string;
+        onlyIfNoResponse?: boolean;
       }
   >;
 }) {

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   fetchConversationMessages,
   fetchConversations,
+  fetchUnreadCount,
   markConversationsRead,
   openConversation,
   sendImMessage,
@@ -14,6 +15,15 @@ export function useConversations(shopId: string | null) {
     queryKey: ["messages", "conversations", shopId],
     queryFn: ({ signal }) => fetchConversations(shopId!, { signal }),
     enabled: Boolean(shopId),
+    retry: false,
+  });
+}
+
+export function useUnreadBadgeCount(shopId: string | null) {
+  return useQuery({
+    queryKey: ["messages", "unread-count", shopId ?? "all"],
+    queryFn: ({ signal }) => fetchUnreadCount(shopId, signal),
+    refetchInterval: 60_000,
     retry: false,
   });
 }
@@ -45,7 +55,13 @@ export function useOpenConversation() {
 export function useSendImMessage(conversationId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { text?: string; productId?: string }) => {
+    mutationFn: (body: {
+      text?: string;
+      productId?: string;
+      imageBase64?: string;
+      imageMimeType?: string;
+      imageFilename?: string;
+    }) => {
       if (!conversationId) throw new Error("No conversation selected");
       return sendImMessage(conversationId, body);
     },
@@ -56,6 +72,7 @@ export function useSendImMessage(conversationId: string | null) {
         });
       }
       void qc.invalidateQueries({ queryKey: ["messages", "conversations"] });
+      void qc.invalidateQueries({ queryKey: ["messages", "unread-count"] });
     },
   });
 }
@@ -66,6 +83,7 @@ export function useMarkConversationsRead() {
     mutationFn: markConversationsRead,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["messages", "conversations"] });
+      void qc.invalidateQueries({ queryKey: ["messages", "unread-count"] });
     },
   });
 }

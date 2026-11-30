@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "cn";
@@ -94,11 +94,23 @@ export function OutreachPageContent() {
     [shops],
   );
 
+  const listIdFromUrl = searchParams.get("listId") ?? "";
+  const creatorIdsFromUrl = searchParams.get("creatorIds") ?? "";
+
   const [mode, setMode] = useState<OutreachMode>("both");
   const [runName, setRunName] = useState("Outreach run");
   const [campaignId, setCampaignId] = useState("");
-  const [listId, setListId] = useState("");
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [listId, setListId] = useState(listIdFromUrl);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => {
+    const ids = creatorIdsFromUrl
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
+    return new Set(ids);
+  });
+  const [appliedAudienceUrl, setAppliedAudienceUrl] = useState(
+    () => `${listIdFromUrl}\0${creatorIdsFromUrl}`,
+  );
   const [shopId, setShopId] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [subject, setSubject] = useState("Collab with {{displayName}}");
@@ -106,6 +118,7 @@ export function OutreachPageContent() {
     "Hi {{displayName}} (@{{handle}}),\n\nWe'd love to invite you to our TikTok Shop campaign.\n\n— Team",
   );
   const [inviteDelay, setInviteDelay] = useState("1440");
+  const [onlyIfNoResponse, setOnlyIfNoResponse] = useState(true);
   const [inviteName, setInviteName] = useState("");
   const [inviteMessage, setInviteMessage] = useState(
     "Exclusive collab invite — check your TikTok Shop affiliate inbox.",
@@ -120,6 +133,19 @@ export function OutreachPageContent() {
   const [tplName, setTplName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
 
+  const audienceUrlKey = `${listIdFromUrl}\0${creatorIdsFromUrl}`;
+  if (audienceUrlKey !== appliedAudienceUrl) {
+    setAppliedAudienceUrl(audienceUrlKey);
+    if (listIdFromUrl) setListId(listIdFromUrl);
+    if (creatorIdsFromUrl) {
+      const ids = creatorIdsFromUrl
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (ids.length) setSelectedIds(new Set(ids));
+    }
+  }
+
   const activeShopId = useMemo(() => {
     const preferred = shopId || globalShopId;
     if (preferred && oauthShops.some((s) => s.id === preferred)) {
@@ -131,19 +157,6 @@ export function OutreachPageContent() {
   const needsInvite = mode === "invite" || mode === "both";
   const needsEmail = mode === "email" || mode === "both";
   const productsQuery = useInviteProducts(needsInvite ? activeShopId : null);
-
-  useEffect(() => {
-    const fromList = searchParams.get("listId");
-    const fromCreators = searchParams.get("creatorIds");
-    if (fromList) setListId(fromList);
-    if (fromCreators) {
-      const ids = fromCreators
-        .split(",")
-        .map((id) => id.trim())
-        .filter(Boolean);
-      if (ids.length) setSelectedIds(new Set(ids));
-    }
-  }, [searchParams]);
 
   const creators = useMemo(
     () => creatorsQuery.data?.creators ?? [],
@@ -327,6 +340,7 @@ export function OutreachPageContent() {
           endAt: new Date(endAt).toISOString(),
           hasFreeSample,
           sampleApprovalExempt: hasFreeSample,
+          onlyIfNoResponse,
           products: [...selectedProductIds].map((id) => ({
             id,
             commissionPercent: pct,
@@ -493,18 +507,75 @@ export function OutreachPageContent() {
                   {needsEmail ? ` · ${withEmail.length} have email` : ""}
                   {needsInvite ? ` · ${withOpenId.length} have TikTok open id` : ""}
                 </p>
-                {needsEmail ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setSelectedIds(new Set(withEmail.map((c) => c.id)))
-                    }
-                  >
-                    Select all with email
-                  </Button>
-                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex">
+                    <input
+                      type="file"
+                      accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        void (async () => {
+                          try {
+                            const text = await file.text();
+                            const tokens = text
+                              .split(/[\s,;|\n\r\t]+/)
+                              .map((t) => t.trim().replace(/^@/, "").toLowerCase())
+                              .filter((t) => t && t !== "handle" && t !== "email");
+                            const want = new Set(tokens);
+                            const matched = audienceCreators.filter(
+                              (c) =>
+                                want.has(c.handle.toLowerCase()) ||
+                                (c.contactEmail &&
+                                  want.has(c.contactEmail.toLowerCase())),
+                            );
+                            if (matched.length === 0) {
+                              toast.error(
+                                "No CRM creators matched handles/emails in the file",
+                              );
+                              return;
+                            }
+                            setSelectedIds(
+                              (prev) =>
+                                new Set([...prev, ...matched.map((c) => c.id)]),
+                            );
+                            toast.success(
+                              `Selected ${matched.length} creators from import`,
+                            );
+                          } catch {
+                            toast.error("Could not read import file");
+                          }
+                        })();
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        const input = e.currentTarget
+                          .previousSibling as HTMLInputElement | null;
+                        input?.click();
+                      }}
+                    >
+                      Import CSV
+                    </Button>
+                  </label>
+                  {needsEmail ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setSelectedIds(new Set(withEmail.map((c) => c.id)))
+                      }
+                    >
+                      Select all with email
+                    </Button>
+                  ) : null}
+                </div>
               </div>
               <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-3">
                 {audienceCreators.map((c) => (
@@ -695,6 +766,15 @@ export function OutreachPageContent() {
                 onChange={(e) => setInviteMessage(e.target.value)}
               />
             </Field>
+            {mode === "both" ? (
+              <CheckboxLabel
+                className="mt-3"
+                checked={onlyIfNoResponse}
+                onChange={(e) => setOnlyIfNoResponse(e.target.checked)}
+              >
+                Only send invite follow-up if creator hasn&apos;t replied on IM
+              </CheckboxLabel>
+            ) : null}
             <CheckboxLabel
               className="mt-3"
               checked={hasFreeSample}

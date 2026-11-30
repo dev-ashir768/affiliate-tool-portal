@@ -19,6 +19,7 @@ import { useOrg } from "@/hooks/use-org";
 import { useActiveShop } from "@/hooks/use-active-shop";
 import { useCampaigns } from "@/hooks/use-creators";
 import { useAnalyticsOverview } from "@/hooks/use-commerce";
+import { useInviteProducts } from "@/hooks/use-invites";
 import { HomeAnalyticsCharts } from "@/components/home/home-analytics-charts";
 import { Field, FieldLabel } from "@/components/ui/field";
 
@@ -32,11 +33,26 @@ function cents(n: number) {
   });
 }
 
+function seriesCounts(
+  rows: Array<{ date: string; count: number }> | undefined,
+): number[] {
+  if (!rows?.length) return [];
+  return rows.map((r) => r.count);
+}
+
+function gmvSeries(
+  rows: Array<{ date: string; gmvCents: number }> | undefined,
+): number[] {
+  if (!rows?.length) return [];
+  return rows.map((r) => r.gmvCents);
+}
+
 export function HomeOverview() {
   const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
     rangeFromDays(30),
   );
   const [campaignId, setCampaignId] = useState("");
+  const [productId, setProductId] = useState("");
   /** undefined = follow global active shop; "" = all shops; else specific shop. */
   const [shopFilterId, setShopFilterId] = useState<string | undefined>(
     undefined,
@@ -48,14 +64,17 @@ export function HomeOverview() {
   const effectiveShopId =
     shopFilterId === undefined ? (activeShopId ?? "") : shopFilterId;
 
+  const productsQuery = useInviteProducts(effectiveShopId || null);
+
   const analyticsParams = useMemo(
     () => ({
       from: dateRange.from || undefined,
       to: dateRange.to || undefined,
       shopId: effectiveShopId || undefined,
       campaignId: campaignId || undefined,
+      productId: productId || undefined,
     }),
-    [dateRange.from, dateRange.to, effectiveShopId, campaignId],
+    [dateRange.from, dateRange.to, effectiveShopId, campaignId, productId],
   );
 
   const meQuery = useMe();
@@ -84,6 +103,17 @@ export function HomeOverview() {
     [campaignsQuery.data?.campaigns],
   );
 
+  const productOptions: SelectOption[] = useMemo(
+    () => [
+      { value: "", label: "All products" },
+      ...(productsQuery.data?.products ?? []).map((p) => ({
+        value: p.id,
+        label: p.title?.trim() || p.id,
+      })),
+    ],
+    [productsQuery.data?.products],
+  );
+
   const isLoading = meQuery.isLoading || orgQuery.isLoading || shopsLoading;
 
   if (isLoading) {
@@ -109,6 +139,7 @@ export function HomeOverview() {
     className: "h-auto px-0",
   });
 
+  const charts = analyticsQuery.data?.charts;
   const tiles = [
     {
       label: "DMs sent",
@@ -116,13 +147,17 @@ export function HomeOverview() {
       hint: "TikTok IM outbound in this range",
       href: "/messages",
       cta: "Open messages",
+      sparkline: seriesCounts(charts?.dmsByDay),
     },
     {
       label: "Target Collabs sent",
       value: funnel?.targetCollabsSent ?? "—",
-      hint: "Affiliate invites SENT / PARTIAL",
+      hint: productId
+        ? "Invites including selected product"
+        : "Affiliate invites SENT / PARTIAL",
       href: "/outreach",
       cta: "Launch outreach",
+      sparkline: seriesCounts(charts?.invitesByDay),
     },
     {
       label: "Affiliate GMV",
@@ -132,13 +167,17 @@ export function HomeOverview() {
       hint: `${funnel?.orders ?? 0} attributed orders`,
       href: "/home",
       cta: "View charts",
+      sparkline: gmvSeries(charts?.gmvByDay),
     },
     {
       label: "Sample requests",
       value: funnel?.sampleRequests ?? "—",
-      hint: "Incoming sample applications",
+      hint: productId
+        ? "Samples for selected product"
+        : "Incoming sample applications",
       href: "/samples",
       cta: "Review samples",
+      sparkline: seriesCounts(charts?.samplesByDay),
     },
     {
       label: "Samples approved",
@@ -146,11 +185,12 @@ export function HomeOverview() {
       hint: "Approved / fulfilling / fulfilled",
       href: "/samples",
       cta: "Open samples",
+      sparkline: seriesCounts(charts?.samplesByDay),
     },
     {
-      label: "Creators with units",
-      value: funnel?.creatorsWithUnits ?? funnel?.active ?? "—",
-      hint: `${(funnel?.affiliateUnitsSold ?? 0).toLocaleString()} affiliate units sold (CRM)`,
+      label: "Creators with posts",
+      value: funnel?.creatorsWithPosts ?? funnel?.creatorsWithUnits ?? "—",
+      hint: `${(funnel?.affiliateUnitsSold ?? 0).toLocaleString()} units · ${funnel?.creatorsWithUnits ?? 0} with units sold`,
       href: "/discover?tab=lists",
       cta: "Open CRM",
     },
@@ -182,9 +222,10 @@ export function HomeOverview() {
           <AppReactSelect
             options={shopOptions}
             value={stringSelectValue(shopOptions, effectiveShopId)}
-            onChange={(opt) =>
-              setShopFilterId(opt?.value ? String(opt.value) : "")
-            }
+            onChange={(opt) => {
+              setShopFilterId(opt?.value ? String(opt.value) : "");
+              setProductId("");
+            }}
             isSearchable
             isClearable
             aria-label="Dashboard shop filter"
@@ -202,11 +243,31 @@ export function HomeOverview() {
             aria-label="Dashboard campaign filter"
           />
         </Field>
+        <Field>
+          <FieldLabel>Product</FieldLabel>
+          <AppReactSelect
+            options={productOptions}
+            value={stringSelectValue(productOptions, productId)}
+            onChange={(opt) =>
+              setProductId(opt?.value ? String(opt.value) : "")
+            }
+            isSearchable
+            isClearable
+            isDisabled={!effectiveShopId || productOptions.length <= 1}
+            aria-label="Dashboard product filter"
+          />
+        </Field>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {tiles.map((t) => (
-          <StatCard key={t.label} label={t.label} value={t.value} hint={t.hint}>
+          <StatCard
+            key={t.label}
+            label={t.label}
+            value={t.value}
+            hint={t.hint}
+            sparkline={t.sparkline}
+          >
             <Link href={t.href} className={linkClass}>
               {t.cta}
             </Link>

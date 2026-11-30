@@ -3,7 +3,28 @@
 import { cn } from "cn";
 import { SidebarNavItem } from "@/components/layout/nav-item";
 import { SidebarAccountFooter } from "@/components/layout/sidebar-account-footer";
-import type { NavResponse } from "@/types/navigation";
+import { useActiveShop } from "@/hooks/use-active-shop";
+import { useUnreadBadgeCount } from "@/hooks/use-messages";
+import type { NavItem, NavResponse } from "@/types/navigation";
+
+function withMessagesUnreadBadge(
+  sections: NavResponse["sections"],
+  unreadCount: number,
+): NavResponse["sections"] {
+  if (unreadCount <= 0) return sections;
+  const label = unreadCount > 99 ? "99+" : String(unreadCount);
+  return sections.map((section) => ({
+    ...section,
+    items: section.items.map((item): NavItem => {
+      const isMessages =
+        item.href === "/messages" ||
+        item.id === "messages" ||
+        item.id === "creator-messages";
+      if (!isMessages) return item;
+      return { ...item, badge: label };
+    }),
+  }));
+}
 
 export function AppSidebar({
   data,
@@ -25,6 +46,17 @@ export function AppSidebar({
   showAccountFooter?: boolean;
   className?: string;
 }) {
+  const { activeShopId } = useActiveShop();
+  const unreadQuery = useUnreadBadgeCount(
+    showAccountFooter ? activeShopId : null,
+  );
+  const sections = data?.sections
+    ? withMessagesUnreadBadge(
+        data.sections,
+        unreadQuery.data?.unreadCount ?? 0,
+      )
+    : [];
+
   return (
     <aside
       className={cn(
@@ -51,7 +83,7 @@ export function AppSidebar({
           </p>
         ) : null}
 
-        {data?.sections.map((section) => (
+        {sections.map((section) => (
           <div key={section.id} className="mb-1 flex flex-col gap-1.5">
             {section.label && !collapsed ? (
               <p className="px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-sidebar-foreground/70 uppercase">

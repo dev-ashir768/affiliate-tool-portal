@@ -124,6 +124,12 @@ export function MessagesPageContent() {
   const [creatorId, setCreatorId] = useState("");
   const [draft, setDraft] = useState("");
   const [productId, setProductId] = useState("");
+  const [pendingImage, setPendingImage] = useState<{
+    base64: string;
+    mimeType: string;
+    filename: string;
+    previewUrl: string;
+  } | null>(null);
 
   const conversationsQuery = useConversations(activeShopId);
   const threadQuery = useConversationMessages(selectedId);
@@ -186,20 +192,58 @@ export function MessagesPageContent() {
     }
   }
 
+  async function onPickImage(file: File | null) {
+    if (!file) {
+      setPendingImage(null);
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      toast.error("Choose a jpg, png, gif, or webp image");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Image must be 10MB or smaller");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result ?? "");
+      setPendingImage({
+        base64: result,
+        mimeType: file.type || "image/jpeg",
+        filename: file.name || "image.jpg",
+        previewUrl: result,
+      });
+      setProductId("");
+    };
+    reader.onerror = () => toast.error("Could not read image");
+    reader.readAsDataURL(file);
+  }
+
   async function onSend(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedId) return;
-    if (!draft.trim() && !productId) {
-      toast.error("Type a message or pick a product card");
+    if (!draft.trim() && !productId && !pendingImage) {
+      toast.error("Type a message, attach an image, or pick a product card");
       return;
     }
     try {
       await sendMessage.mutateAsync({
-        text: draft.trim() || undefined,
-        productId: productId || undefined,
+        text: pendingImage ? undefined : draft.trim() || undefined,
+        productId: pendingImage ? undefined : productId || undefined,
+        imageBase64: pendingImage?.base64,
+        imageMimeType: pendingImage?.mimeType as
+          | "image/jpeg"
+          | "image/jpg"
+          | "image/png"
+          | "image/gif"
+          | "image/webp"
+          | undefined,
+        imageFilename: pendingImage?.filename,
       });
       setDraft("");
       setProductId("");
+      setPendingImage(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Send failed");
     }
@@ -391,37 +435,88 @@ export function MessagesPageContent() {
                     [{ value: "", label: "No product card" }, ...productOptions],
                     productId,
                   )}
-                  onChange={(opt) =>
-                    setProductId(opt?.value ? String(opt.value) : "")
-                  }
+                  onChange={(opt) => {
+                    setProductId(opt?.value ? String(opt.value) : "");
+                    if (opt?.value) setPendingImage(null);
+                  }}
                   placeholder="Attach product card (optional)"
                   isClearable
                   isSearchable
                   isDisabled={
-                    sendMessage.isPending || productOptions.length === 0
+                    sendMessage.isPending ||
+                    productOptions.length === 0 ||
+                    Boolean(pendingImage)
                   }
                   aria-label="Product card"
                 />
+                {pendingImage ? (
+                  <div className="flex items-center gap-3 rounded-lg border p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={pendingImage.previewUrl}
+                      alt=""
+                      className="h-14 w-14 rounded object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm">{pendingImage.filename}</p>
+                      <button
+                        type="button"
+                        className="text-xs text-muted-foreground underline"
+                        onClick={() => setPendingImage(null)}
+                      >
+                        Remove image
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="flex gap-2">
                   <Input
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Type a message…"
-                    disabled={sendMessage.isPending}
+                    placeholder={
+                      pendingImage
+                        ? "Caption ignored for IMAGE messages"
+                        : "Type a message…"
+                    }
+                    disabled={sendMessage.isPending || Boolean(pendingImage)}
                   />
+                  <label className="inline-flex">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/gif,image/webp"
+                      className="sr-only"
+                      disabled={sendMessage.isPending}
+                      onChange={(e) =>
+                        void onPickImage(e.target.files?.[0] ?? null)
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      disabled={sendMessage.isPending}
+                      onClick={(e) => {
+                        const input = (e.currentTarget
+                          .previousSibling as HTMLInputElement | null);
+                        input?.click();
+                      }}
+                    >
+                      Image
+                    </Button>
+                  </label>
                   <Button
                     type="submit"
                     size="lg"
                     disabled={
-                      (!draft.trim() && !productId) || sendMessage.isPending
+                      (!draft.trim() && !productId && !pendingImage) ||
+                      sendMessage.isPending
                     }
                   >
                     {sendMessage.isPending ? "Sending…" : "Send"}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Text, images (inbound), and product cards. No Target Collab
-                  buttons or quick-reply bars in chat.
+                  Text, outbound images (TikTok upload), and product cards.
                 </p>
               </form>
             </>

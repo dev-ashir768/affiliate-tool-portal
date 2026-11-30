@@ -27,6 +27,7 @@ export type DiscoveryProfile = {
   enabled: boolean;
   creatorLevel?: number | null;
   avgEcVideoViewCount?: number | null;
+  videoPostCount?: number | null;
   avgEcLiveUv?: number | null;
   majorGender?: string | null;
   majorGenderPct?: number | null;
@@ -124,6 +125,7 @@ export type AnalyticsOverview = {
     sampleRequests?: number;
     samplesApproved?: number;
     creatorsWithUnits?: number;
+    creatorsWithPosts?: number;
     affiliateUnitsSold?: number;
     orders: number;
     /** Shop-attributed GMV (legacy alias of gmv.shop.gmvCents). */
@@ -163,8 +165,12 @@ export type AnalyticsOverview = {
     to: string | null;
     shopId?: string | null;
     campaignId?: string | null;
+    productId?: string | null;
   };
   charts?: {
     gmvByDay: Array<{ date: string; gmvCents: number }>;
+    dmsByDay?: Array<{ date: string; count: number }>;
+    invitesByDay?: Array<{ date: string; count: number }>;
+    samplesByDay?: Array<{ date: string; count: number }>;
   };
 };

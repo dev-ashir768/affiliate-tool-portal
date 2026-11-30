@@ -19,7 +19,7 @@ export function useActiveShop() {
   const orgRole = membership?.role ?? null;
 
   const { data, isLoading, isError } = useShops();
-  const shops = data?.shops ?? [];
+  const shops = useMemo(() => data?.shops ?? [], [data?.shops]);
 
   const storedId = useActiveShopStore((s) =>
     orgId ? (s.byOrg[orgId] ?? null) : null,

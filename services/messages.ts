@@ -69,7 +69,13 @@ export async function fetchConversationMessages(
 
 export async function sendImMessage(
   conversationId: string,
-  body: { text?: string; productId?: string },
+  body: {
+    text?: string;
+    productId?: string;
+    imageBase64?: string;
+    imageMimeType?: string;
+    imageFilename?: string;
+  },
 ) {
   const res = await fetch(
     `/api/messages/conversations/${encodeURIComponent(conversationId)}/messages`,
@@ -81,6 +87,24 @@ export async function sendImMessage(
     },
   );
   return (await parseJson(res)) as CreatorImMessage;
+}
+
+export async function fetchUnreadCount(
+  shopId?: string | null,
+  signal?: AbortSignal,
+) {
+  const qs = new URLSearchParams();
+  if (shopId) qs.set("shopId", shopId);
+  const suffix = qs.toString();
+  const res = await fetch(
+    `/api/messages/unread-count${suffix ? `?${suffix}` : ""}`,
+    { credentials: "include", signal },
+  );
+  return (await parseJson(res)) as {
+    unreadCount: number;
+    conversationsWithUnread: number;
+    shopId: string | null;
+  };
 }
 
 export async function markConversationsRead(body: {
