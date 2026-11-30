@@ -7,6 +7,7 @@ import {
   refreshSampleFulfillment,
   reviewSample,
   syncSamples,
+  type SampleRejectReason,
 } from "@/services/samples";
 
 export function useSamples(params: { status?: string; shopId?: string } = {}) {
@@ -36,6 +37,7 @@ export function useReviewSample() {
     }: {
       id: string;
       action: "APPROVE" | "REJECT";
+      rejectReason?: SampleRejectReason;
       note?: string | null;
     }) => reviewSample(id, body),
     onSuccess: () => {

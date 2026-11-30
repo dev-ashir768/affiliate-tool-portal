@@ -4,6 +4,14 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -21,11 +29,13 @@ import {
 } from "@/hooks/use-samples";
 import { useActiveShop } from "@/hooks/use-active-shop";
 import { useCreators } from "@/hooks/use-creators";
+import type { SampleRejectReason } from "@/services/samples";
 import { createSamplesColumns } from "./samples-columns";
 
 import { Field, FieldLabel } from "@/components/ui/field";
 import { PageHeader } from "@/components/layout/page-header";
 import { FormGrid, SectionCard } from "@/components/layout/section-card";
+
 const STATUS_OPTIONS: SelectOption[] = [
   { value: "", label: "All statuses" },
   { value: "PENDING", label: "Pending" },
@@ -36,11 +46,22 @@ const STATUS_OPTIONS: SelectOption[] = [
   { value: "FAILED", label: "Failed" },
 ];
 
+const REJECT_REASON_OPTIONS: SelectOption[] = [
+  { value: "NOT_MATCH", label: "Doesn’t match collab requirements" },
+  { value: "OFFLINE", label: "Product offline" },
+  { value: "OUT_OF_STOCK", label: "Out of stock" },
+  { value: "OTHER", label: "Other" },
+];
+
 export function SamplesPageContent() {
   const [status, setStatus] = useState("");
   const [manualCreatorId, setManualCreatorId] = useState("");
   const [productTitle, setProductTitle] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejectId, setRejectId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] =
+    useState<SampleRejectReason>("NOT_MATCH");
+  const [rejectNote, setRejectNote] = useState("");
 
   const {
     shops,
@@ -117,14 +138,9 @@ export function SamplesPageContent() {
             .finally(() => setBusyId(null));
         },
         onReject: (id) => {
-          setBusyId(id);
-          void review
-            .mutateAsync({ id, action: "REJECT", note: "Rejected from CRM" })
-            .then(() => toast.success("Sample rejected"))
-            .catch((err) =>
-              toast.error(err instanceof Error ? err.message : "Failed"),
-            )
-            .finally(() => setBusyId(null));
+          setRejectReason("NOT_MATCH");
+          setRejectNote("");
+          setRejectId(id);
         },
         onRefreshFulfillment: (id) => {
           setBusyId(id);
@@ -139,6 +155,25 @@ export function SamplesPageContent() {
       }),
     [busyId, review, refreshFulfillment],
   );
+
+  async function onConfirmReject() {
+    if (!rejectId) return;
+    setBusyId(rejectId);
+    try {
+      await review.mutateAsync({
+        id: rejectId,
+        action: "REJECT",
+        rejectReason,
+        note: rejectNote.trim() || null,
+      });
+      toast.success("Sample rejected");
+      setRejectId(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function onSync() {
     if (!selectedShopId) {
@@ -316,6 +351,69 @@ export function SamplesPageContent() {
         getRowId={(row) => row.id}
         ariaLabel="Sample requests"
       />
+
+      <Dialog
+        open={Boolean(rejectId)}
+        onOpenChange={(open) => {
+          if (!open) setRejectId(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reject sample</DialogTitle>
+            <DialogDescription>
+              TikTok requires a reject reason. Pick one of the allowed values.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <Field>
+              <FieldLabel>Reason</FieldLabel>
+              <AppReactSelect
+                options={REJECT_REASON_OPTIONS}
+                value={stringSelectValue(REJECT_REASON_OPTIONS, rejectReason)}
+                onChange={(opt) => {
+                  const next = opt?.value ? String(opt.value) : "NOT_MATCH";
+                  if (
+                    next === "NOT_MATCH" ||
+                    next === "OFFLINE" ||
+                    next === "OUT_OF_STOCK" ||
+                    next === "OTHER"
+                  ) {
+                    setRejectReason(next);
+                  }
+                }}
+                aria-label="Reject reason"
+              />
+            </Field>
+            <Field>
+              <FieldLabel>Note (optional)</FieldLabel>
+              <Input
+                value={rejectNote}
+                onChange={(e) => setRejectNote(e.target.value)}
+                placeholder="Internal note for your team"
+                maxLength={500}
+              />
+            </Field>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRejectId(null)}
+              disabled={busyId === rejectId}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={busyId === rejectId || !rejectId}
+              onClick={() => void onConfirmReject()}
+            >
+              {busyId === rejectId ? "Rejecting…" : "Reject"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

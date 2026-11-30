@@ -60,9 +60,19 @@ export async function syncSamples(body: { shopId: string; maxPages?: number }) {
   };
 }
 
+export type SampleRejectReason =
+  | "NOT_MATCH"
+  | "OFFLINE"
+  | "OUT_OF_STOCK"
+  | "OTHER";
+
 export async function reviewSample(
   id: string,
-  body: { action: "APPROVE" | "REJECT"; note?: string | null },
+  body: {
+    action: "APPROVE" | "REJECT";
+    rejectReason?: SampleRejectReason;
+    note?: string | null;
+  },
 ) {
   const res = await fetch(`/api/samples/${encodeURIComponent(id)}/review`, {
     method: "POST",
