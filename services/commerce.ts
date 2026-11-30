@@ -482,8 +482,13 @@ export async function syncOrgDiscoveryFromTikTok(body: {
   maxPages?: number;
   keyword?: string | null;
   minFollowers?: number | null;
+  maxFollowers?: number | null;
   gmvRanges?: string[] | null;
   unitsSoldRanges?: string[] | null;
+  /** Official content_performance.avg_video_views (0–100000). */
+  avgVideoViews?: number | null;
+  /** Official affiliate_data.post_rate. */
+  postRate?: "ALL" | "OK" | "GOOD" | "BETTER" | null;
   pageSize?: 12 | 20;
   categoryIds?: string[] | null;
   propagateCrm?: boolean;

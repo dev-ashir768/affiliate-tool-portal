@@ -167,6 +167,10 @@ export function DiscoverPageContent() {
   );
   const [nicheKeyword, setNicheKeyword] = useState("");
   const [minFollowers, setMinFollowers] = useState("");
+  const [syncAvgViews, setSyncAvgViews] = useState("");
+  const [syncPostRate, setSyncPostRate] = useState<
+    "" | "OK" | "GOOD" | "BETTER"
+  >("");
   const [syncGmvRange, setSyncGmvRange] = useState("");
   const [syncUnitsSoldRange, setSyncUnitsSoldRange] = useState("");
   const [shopId, setShopId] = useState("");
@@ -256,7 +260,9 @@ export function DiscoverPageContent() {
     search: combinedSearch || undefined,
     minFollowers: minFollowersFilter ? Number(minFollowersFilter) : undefined,
     maxFollowers: maxFollowersFilter ? Number(maxFollowersFilter) : undefined,
-    minAvgViews: minAvgViews ? Number(minAvgViews) : undefined,
+    minAvgViews: minAvgViews
+      ? Math.min(100_000, Math.max(0, Number(minAvgViews)))
+      : undefined,
     minVideoPosts: minVideoPosts ? Number(minVideoPosts) : undefined,
     gmvWindowDays:
       gmvWindowDays === "30" || gmvWindowDays === "60" || gmvWindowDays === "90"
@@ -612,6 +618,13 @@ export function DiscoverPageContent() {
             ? opts.keyword
             : nicheKeyword.trim() || null,
         minFollowers: minFollowers ? Number(minFollowers) : null,
+        maxFollowers: maxFollowersFilter ? Number(maxFollowersFilter) : null,
+        avgVideoViews: syncAvgViews
+          ? Math.min(100_000, Math.max(0, Number(syncAvgViews)))
+          : minAvgViews
+            ? Math.min(100_000, Math.max(0, Number(minAvgViews)))
+            : null,
+        postRate: syncPostRate || null,
         gmvRanges: syncGmvRange ? [syncGmvRange] : null,
         unitsSoldRanges: syncUnitsSoldRange ? [syncUnitsSoldRange] : null,
         propagateCrm: true,
@@ -779,7 +792,7 @@ export function DiscoverPageContent() {
           </p>
         ) : (
           <div className="flex flex-col gap-4">
-            <FormGrid columns={3} className="lg:grid-cols-5">
+            <FormGrid columns={3} className="lg:grid-cols-4">
               <Field>
                 <FieldLabel>Shop</FieldLabel>
                 <AppReactSelect
@@ -815,7 +828,47 @@ export function DiscoverPageContent() {
                 />
               </Field>
               <Field>
-                <FieldLabel>GMV (TikTok)</FieldLabel>
+                <FieldLabel htmlFor="sync-avg-views">
+                  Min avg video views
+                </FieldLabel>
+                <Input
+                  id="sync-avg-views"
+                  inputMode="numeric"
+                  placeholder="0–100000 (TikTok)"
+                  value={syncAvgViews}
+                  onChange={(e) => setSyncAvgViews(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>Post rate (TikTok)</FieldLabel>
+                <AppReactSelect
+                  options={[
+                    { value: "", label: "Any post rate" },
+                    { value: "OK", label: "OK" },
+                    { value: "GOOD", label: "GOOD" },
+                    { value: "BETTER", label: "BETTER" },
+                  ]}
+                  value={stringSelectValue(
+                    [
+                      { value: "", label: "Any post rate" },
+                      { value: "OK", label: "OK" },
+                      { value: "GOOD", label: "GOOD" },
+                      { value: "BETTER", label: "BETTER" },
+                    ],
+                    syncPostRate,
+                  )}
+                  onChange={(opt) => {
+                    const v = opt?.value ? String(opt.value) : "";
+                    setSyncPostRate(
+                      v === "OK" || v === "GOOD" || v === "BETTER" ? v : "",
+                    );
+                  }}
+                  isSearchable={false}
+                  aria-label="Post rate"
+                />
+              </Field>
+              <Field>
+                <FieldLabel>GMV band (L30)</FieldLabel>
                 <AppReactSelect
                   options={GMV_BAND_OPTIONS}
                   value={stringSelectValue(GMV_BAND_OPTIONS, syncGmvRange)}
@@ -842,6 +895,11 @@ export function DiscoverPageContent() {
                 />
               </Field>
             </FormGrid>
+            <p className="text-xs text-muted-foreground">
+              Sync uses official Marketplace filters (GMV / views / post rate are
+              last-30-days per TikTok). Index search below can further filter
+              stored rows.
+            </p>
             <div className="flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
@@ -971,7 +1029,7 @@ export function DiscoverPageContent() {
             />
           </Field>
           <Field>
-            <FieldLabel>GMV (TikTok)</FieldLabel>
+            <FieldLabel>GMV band (L30)</FieldLabel>
             <AppReactSelect
               options={GMV_BAND_OPTIONS}
               value={stringSelectValue(GMV_BAND_OPTIONS, gmvRange)}
@@ -1052,19 +1110,19 @@ export function DiscoverPageContent() {
           </Field>
           <Field>
             <FieldLabel htmlFor="discover-min-avg-views">
-              Min avg views
+              Min avg views (index)
             </FieldLabel>
             <Input
               id="discover-min-avg-views"
               inputMode="numeric"
-              placeholder="Any"
+              placeholder="0–100000"
               value={minAvgViews}
               onChange={(e) => setMinAvgViews(e.target.value)}
             />
           </Field>
           <Field>
             <FieldLabel htmlFor="discover-min-posts">
-              Min video posts
+              Min video posts (index)
             </FieldLabel>
             <Input
               id="discover-min-posts"
@@ -1075,7 +1133,7 @@ export function DiscoverPageContent() {
             />
           </Field>
           <Field>
-            <FieldLabel>GMV metrics window</FieldLabel>
+            <FieldLabel>Metrics freshness</FieldLabel>
             <AppReactSelect
               options={[
                 { value: "", label: "Any sync age" },
@@ -1099,7 +1157,7 @@ export function DiscoverPageContent() {
                 );
               }}
               isSearchable={false}
-              aria-label="GMV metrics window"
+              aria-label="Metrics freshness"
             />
           </Field>
           <Field>
